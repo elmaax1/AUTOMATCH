@@ -195,6 +195,10 @@ def get_db():
 
 def ensure_vehicles_plate_column(db):
     db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS plate VARCHAR(8)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_payout NUMERIC(14,2)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_name VARCHAR(160)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_phone VARCHAR(40)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_dni VARCHAR(30)")
     db.execute("CREATE INDEX IF NOT EXISTS vehicles_plate_idx ON vehicles (plate)")
 
 
@@ -1002,11 +1006,21 @@ def publish():
     if request.method == "POST":
         verify_form_csrf()
         plate = normalize_vehicle_plate(request.form.get("plate", ""))
+        try:
+            owner_payout = parse_optional_amount(request.form.get("owner_payout"))
+        except InvalidOperation:
+            owner_payout = None
+        owner_name = request.form.get("owner_name", "").strip() or None
+        owner_phone = request.form.get("owner_phone", "").strip() or None
+        owner_dni = request.form.get("owner_dni", "").strip() or None
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
 
         if not plate:
             flash("Ingresá una patente válida de entre 5 y 8 letras o números.", "error")
+            return redirect(url_for("publish"))
+        if owner_payout is None or owner_payout <= 0:
+            flash("Ingresá un valor válido a pagar al titular.", "error")
             return redirect(url_for("publish"))
 
         if province not in PROVINCES:
@@ -1064,15 +1078,19 @@ def publish():
 
                 cursor = db.execute("""
                     INSERT INTO vehicles
-                    (category, brand, model, plate, year, kilometers, price, province, location, neighborhood,
+                    (category, brand, model, plate, owner_payout, owner_name, owner_phone, owner_dni, year, kilometers, price, province, location, neighborhood,
                      description, contact_name, whatsapp, email, accepts_trade,
                      trade_details, user_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
                 """, (
                     request.form["category"].strip(),
                     request.form["brand"].strip(),
                     request.form["model"].strip(),
                     plate,
+                    owner_payout,
+                    owner_name,
+                    owner_phone,
+                    owner_dni,
                     year, kilometers, price,
                     province,
                     location,
@@ -2283,6 +2301,14 @@ def admin_vehicle_edit(vehicle_id):
         if raw_plate and plate is None:
             flash("La patente debe tener entre 5 y 8 letras o números.", "error")
             return redirect(url_for("admin_vehicle_edit", vehicle_id=vehicle_id))
+        try:
+            owner_payout = parse_optional_amount(request.form.get("owner_payout"))
+        except InvalidOperation:
+            flash("El valor a pagar al titular no es válido.", "error")
+            return redirect(url_for("admin_vehicle_edit", vehicle_id=vehicle_id))
+        owner_name = request.form.get("owner_name", "").strip() or None
+        owner_phone = request.form.get("owner_phone", "").strip() or None
+        owner_dni = request.form.get("owner_dni", "").strip() or None
 
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
@@ -2341,6 +2367,10 @@ def admin_vehicle_edit(vehicle_id):
                     brand = %s,
                     model = %s,
                     plate = %s,
+                    owner_payout = %s,
+                    owner_name = %s,
+                    owner_phone = %s,
+                    owner_dni = %s,
                     year = %s,
                     kilometers = %s,
                     price = %s,
@@ -2359,6 +2389,10 @@ def admin_vehicle_edit(vehicle_id):
                 request.form["brand"].strip(),
                 request.form["model"].strip(),
                 plate,
+                owner_payout,
+                owner_name,
+                owner_phone,
+                owner_dni,
                 year,
                 kilometers,
                 price,

@@ -199,6 +199,9 @@ def ensure_vehicles_plate_column(db):
     db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_name VARCHAR(160)")
     db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_phone VARCHAR(40)")
     db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS owner_dni VARCHAR(30)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS estimator_table_value NUMERIC(14,2)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS estimator_transfer_cost NUMERIC(14,2)")
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS estimator_year_origin VARCHAR(80)")
     db.execute("CREATE INDEX IF NOT EXISTS vehicles_plate_idx ON vehicles (plate)")
 
 
@@ -660,10 +663,11 @@ def _parse_dnrpa_amount(value):
 def parse_dnrpa_pasted_results(text):
     pieces = re.split(r"(?i)Resumen\s+de\s+la\s+Solicitud", text)
     sections = [section.strip() for section in pieces[1:] if section.strip()]
-    if len(sections) < 2:
-        raise ValueError("Pegá los resultados de las dos consultas, uno después del otro.")
+    if not sections:
+        raise ValueError("Pegá el resultado completo del estimador, incluyendo el resumen de la solicitud.")
 
-    first_result, final_result = sections[0], sections[-1]
+    first_result = sections[0]
+    final_result = sections[-1]
     first_declared = _parse_dnrpa_amount(
         _extract_dnrpa_field(first_result, "Valor Declarado")
     )
@@ -671,9 +675,13 @@ def parse_dnrpa_pasted_results(text):
     final_declared = _parse_dnrpa_amount(
         _extract_dnrpa_field(final_result, "Valor Declarado")
     )
-    if table_value is None or final_declared is None:
-        raise ValueError("No pude encontrar el valor de tabla o el valor declarado del segundo resultado.")
-    if table_value != final_declared:
+    if table_value is None:
+        table_value = _parse_dnrpa_amount(_extract_dnrpa_field(final_result, "Valor Tabla"))
+    if table_value is None:
+        raise ValueError("No pude encontrar el valor de tabla en el resultado.")
+    if len(sections) > 1 and final_declared is None:
+        raise ValueError("No pude encontrar el valor declarado del segundo resultado.")
+    if len(sections) > 1 and table_value != final_declared:
         raise ValueError("El segundo cálculo debe usar como valor declarado el valor de tabla del primero.")
 
     budget_index = _normalized_text(final_result).rfind("presupuesto")
@@ -684,10 +692,10 @@ def parse_dnrpa_pasted_results(text):
         raise ValueError("No pude identificar el costo total del segundo presupuesto.")
 
     vehicle = {
-        "brand": _extract_dnrpa_field(first_result, "Marca") or "",
-        "model": _extract_dnrpa_field(first_result, "Modelo") or "",
-        "type": _extract_dnrpa_field(first_result, "Tipo") or "",
-        "year_origin": _extract_dnrpa_field(first_result, "Año / Origen") or "",
+        "brand": _extract_dnrpa_field(final_result, "Marca") or _extract_dnrpa_field(first_result, "Marca") or "",
+        "model": _extract_dnrpa_field(final_result, "Modelo") or _extract_dnrpa_field(first_result, "Modelo") or "",
+        "type": _extract_dnrpa_field(final_result, "Tipo") or _extract_dnrpa_field(first_result, "Tipo") or "",
+        "year_origin": _extract_dnrpa_field(final_result, "Año / Origen") or _extract_dnrpa_field(first_result, "Año / Origen") or "",
         "first_declared_value": first_declared,
         "table_value": table_value,
         "final_declared_value": final_declared,
@@ -1013,6 +1021,41 @@ def publish():
         owner_name = request.form.get("owner_name", "").strip() or None
         owner_phone = request.form.get("owner_phone", "").strip() or None
         owner_dni = request.form.get("owner_dni", "").strip() or None
+        estimator_text = request.form.get("estimator_results", "").strip()
+        estimator_data = None
+        if estimator_text:
+            try:
+                estimator_data = parse_dnrpa_pasted_results(estimator_text)
+            except ValueError as error:
+                flash(str(error), "error")
+                return redirect(url_for("publish"))
+            brand_from_result = estimator_data["brand"].strip()
+            model_from_result = estimator_data["model"].strip()
+            year_match = re.search(r"\b(?:19|20)\d{2}\b", estimator_data["year_origin"])
+            if not year_match:
+                flash("No pude identificar el año en el resultado del estimador.", "error")
+                return redirect(url_for("publish"))
+            brand_field = brand_from_result
+            model_field = model_from_result
+            year_field = year_match.group(0)
+            normalized_type = _normalized_text(estimator_data["type"])
+            if "motocicleta" in normalized_type or "moto" in normalized_type:
+                category_field = "Moto"
+            elif "camioneta" in normalized_type or "pick up" in normalized_type or "pickup" in normalized_type:
+                category_field = "Camioneta"
+            elif "utilitario" in normalized_type:
+                category_field = "Utilitario"
+            elif "camion" in normalized_type:
+                category_field = "Camión"
+            elif "automovil" in normalized_type or "auto" in normalized_type:
+                category_field = "Auto"
+            else:
+                category_field = "Otro"
+        else:
+            brand_field = request.form.get("brand", "").strip()
+            model_field = request.form.get("model", "").strip()
+            year_field = request.form.get("year", "").strip()
+            category_field = request.form.get("category", "").strip()
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
 
@@ -1029,14 +1072,14 @@ def publish():
 
         location = f"{province}, {neighborhood}" if neighborhood else province
 
-        required = ["category", "brand", "model", "year", "price"]
-        missing = [field for field in required if not request.form.get(field, "").strip()]
+        required_values = [category_field, brand_field, model_field, year_field, request.form.get("price", "").strip()]
+        missing = [value for value in required_values if not value]
         if missing:
             flash("CompletÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ todos los campos obligatorios.", "error")
             return redirect(url_for("publish"))
 
         try:
-            year = int(request.form["year"])
+            year = int(year_field)
             price = float(request.form["price"])
             kilometers = int(request.form.get("kilometers") or 0)
             if year < 1900 or year > 2100 or price <= 0 or kilometers < 0:
@@ -1078,19 +1121,22 @@ def publish():
 
                 cursor = db.execute("""
                     INSERT INTO vehicles
-                    (category, brand, model, plate, owner_payout, owner_name, owner_phone, owner_dni, year, kilometers, price, province, location, neighborhood,
+                    (category, brand, model, plate, owner_payout, owner_name, owner_phone, owner_dni, estimator_table_value, estimator_transfer_cost, estimator_year_origin, year, kilometers, price, province, location, neighborhood,
                      description, contact_name, whatsapp, email, accepts_trade,
                      trade_details, user_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
                 """, (
-                    request.form["category"].strip(),
-                    request.form["brand"].strip(),
-                    request.form["model"].strip(),
+                    category_field,
+                    brand_field,
+                    model_field,
                     plate,
                     owner_payout,
                     owner_name,
                     owner_phone,
                     owner_dni,
+                    estimator_data["table_value"] if estimator_data else None,
+                    estimator_data["transfer_cost"] if estimator_data else None,
+                    estimator_data["year_origin"] if estimator_data else None,
                     year, kilometers, price,
                     province,
                     location,

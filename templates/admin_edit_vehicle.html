@@ -54,6 +54,15 @@
                 <input name="owner_dni" maxlength="30" value="{{ vehicle.owner_dni or '' }}">
             </label>
 
+            {% if vehicle.estimator_table_value or vehicle.estimator_transfer_cost or vehicle.estimator_year_origin %}
+            <section class="form-card full">
+                <h3>Datos guardados del estimador</h3>
+                {% if vehicle.estimator_year_origin %}<p>Año / origen: {{ vehicle.estimator_year_origin }}</p>{% endif %}
+                {% if vehicle.estimator_table_value %}<p>Valor de tabla: ${{ vehicle.estimator_table_value|precio_es }}</p>{% endif %}
+                {% if vehicle.estimator_transfer_cost %}<p>Costo de transferencia: ${{ vehicle.estimator_transfer_cost|precio_es }}</p>{% endif %}
+            </section>
+            {% endif %}
+
             <label>Año *
                 <input name="year" type="number" min="1900" max="2100" value="{{ vehicle.year }}" required>
             </label>

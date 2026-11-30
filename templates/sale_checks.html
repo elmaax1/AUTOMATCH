@@ -45,7 +45,7 @@
             <select name="linked_vehicle_id">
               <option value="">Sin publicación vinculada</option>
               {% for vehicle in published_vehicles %}
-              <option value="{{ vehicle.id }}" {% if item.linked_vehicle_id == vehicle.id %}selected{% endif %}>{{ vehicle.brand }} {{ vehicle.model }} · {{ vehicle.year }}</option>
+              <option value="{{ vehicle.id }}" {% if item.resolved_vehicle_id == vehicle.id %}selected{% endif %}>{{ vehicle.brand }} {{ vehicle.model }} · {{ vehicle.year }}</option>
               {% endfor %}
             </select>
           </label>

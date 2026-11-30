@@ -28,6 +28,11 @@
                 <input name="model" value="{{ vehicle.model }}" required>
             </label>
 
+            <label>Patente interna
+                <input name="plate" value="{{ vehicle.plate or '' }}" maxlength="10" placeholder="AB123CD">
+                <span class="tiny">Solo visible para administración; no aparece en la publicación pública.</span>
+            </label>
+
             <label>Año *
                 <input name="year" type="number" min="1900" max="2100" value="{{ vehicle.year }}" required>
             </label>

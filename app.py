@@ -193,6 +193,19 @@ def get_db():
     return psycopg.connect(url, row_factory=dict_row)
 
 
+def ensure_vehicles_plate_column(db):
+    db.execute("ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS plate VARCHAR(8)")
+    db.execute("CREATE INDEX IF NOT EXISTS vehicles_plate_idx ON vehicles (plate)")
+
+
+def normalize_vehicle_plate(value):
+    plate = "".join(
+        char for char in (value or "").upper()
+        if char.isascii() and char.isalnum()
+    )
+    return plate if 5 <= len(plate) <= 8 else None
+
+
 
 def current_user():
     user_id = session.get("user_id")
@@ -522,6 +535,7 @@ def favorites():
 
 
 def ensure_vehicle_checks_table(db):
+    ensure_vehicles_plate_column(db)
     db.execute("""
         CREATE TABLE IF NOT EXISTS vehicle_sale_checks (
             id BIGSERIAL PRIMARY KEY,
@@ -697,13 +711,22 @@ def sale_checks(check_id=None):
         with get_db() as db:
             ensure_vehicle_checks_table(db)
             if action == "create" and check_id is None:
-                plate = "".join(c for c in request.form.get("plate", "").upper() if c.isalnum())
+                plate = normalize_vehicle_plate(request.form.get("plate", "")) or ""
                 province = request.form.get("registration_province", "").strip()
                 linked_vehicle_id = request.form.get("linked_vehicle_id", "").strip()
                 try:
                     linked_vehicle_id = int(linked_vehicle_id) if linked_vehicle_id else None
                 except ValueError:
                     linked_vehicle_id = -1
+                if linked_vehicle_id is None and plate:
+                    matching_vehicle = db.execute("""
+                        SELECT id FROM vehicles
+                        WHERE UPPER(REGEXP_REPLACE(COALESCE(plate, ''), '[^A-Z0-9]', '', 'g')) = %s
+                          AND status = 'published'
+                        ORDER BY id DESC LIMIT 1
+                    """, (plate,)).fetchone()
+                    if matching_vehicle:
+                        linked_vehicle_id = matching_vehicle["id"]
                 try:
                     declared_value = parse_optional_amount(request.form.get("declared_value"))
                 except InvalidOperation:
@@ -840,12 +863,19 @@ def sale_checks(check_id=None):
         ensure_vehicle_checks_table(db)
         if check_id is not None:
             record = db.execute("""
-                SELECT c.*, v.brand AS linked_brand, v.model AS linked_model,
+                SELECT c.*, v.id AS resolved_vehicle_id,
+                       v.brand AS linked_brand, v.model AS linked_model,
                        (SELECT p.filename FROM vehicle_photos p
                         WHERE p.vehicle_id=v.id
                         ORDER BY p.is_cover DESC, p.id LIMIT 1) AS linked_photo
                 FROM vehicle_sale_checks c
-                LEFT JOIN vehicles v ON v.id=c.linked_vehicle_id AND v.status='published'
+                LEFT JOIN vehicles v ON v.id=COALESCE(
+                    c.linked_vehicle_id,
+                    (SELECT v2.id FROM vehicles v2
+                     WHERE UPPER(REGEXP_REPLACE(COALESCE(v2.plate, ''), '[^A-Z0-9]', '', 'g')) = c.plate
+                       AND v2.status='published'
+                     ORDER BY v2.id DESC LIMIT 1)
+                ) AND v.status='published'
                 WHERE c.id=%s
             """, (check_id,)).fetchone()
             if not record:
@@ -855,12 +885,19 @@ def sale_checks(check_id=None):
             checks = [item]
         else:
             checks = db.execute("""
-                SELECT c.*, v.brand AS linked_brand, v.model AS linked_model,
+                SELECT c.*, v.id AS resolved_vehicle_id,
+                       v.brand AS linked_brand, v.model AS linked_model,
                        (SELECT p.filename FROM vehicle_photos p
                         WHERE p.vehicle_id=v.id
                         ORDER BY p.is_cover DESC, p.id LIMIT 1) AS linked_photo
                 FROM vehicle_sale_checks c
-                LEFT JOIN vehicles v ON v.id=c.linked_vehicle_id AND v.status='published'
+                LEFT JOIN vehicles v ON v.id=COALESCE(
+                    c.linked_vehicle_id,
+                    (SELECT v2.id FROM vehicles v2
+                     WHERE UPPER(REGEXP_REPLACE(COALESCE(v2.plate, ''), '[^A-Z0-9]', '', 'g')) = c.plate
+                       AND v2.status='published'
+                     ORDER BY v2.id DESC LIMIT 1)
+                ) AND v.status='published'
                 ORDER BY c.updated_at DESC, c.id DESC
             """).fetchall()
             checks = [dict(item) for item in checks]
@@ -964,8 +1001,13 @@ def publish():
 
     if request.method == "POST":
         verify_form_csrf()
+        plate = normalize_vehicle_plate(request.form.get("plate", ""))
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
+
+        if not plate:
+            flash("Ingresá una patente válida de entre 5 y 8 letras o números.", "error")
+            return redirect(url_for("publish"))
 
         if province not in PROVINCES:
             flash("Selecciona una provincia valida.", "error")
@@ -1010,6 +1052,7 @@ def publish():
 
         try:
             with get_db() as db:
+                ensure_vehicles_plate_column(db)
                 user = db.execute(
                     "SELECT name, email, phone FROM users WHERE id = %s",
                     (session["user_id"],)
@@ -1021,14 +1064,15 @@ def publish():
 
                 cursor = db.execute("""
                     INSERT INTO vehicles
-                    (category, brand, model, year, kilometers, price, province, location, neighborhood,
+                    (category, brand, model, plate, year, kilometers, price, province, location, neighborhood,
                      description, contact_name, whatsapp, email, accepts_trade,
                      trade_details, user_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
                 """, (
                     request.form["category"].strip(),
                     request.form["brand"].strip(),
                     request.form["model"].strip(),
+                    plate,
                     year, kilometers, price,
                     province,
                     location,
@@ -2234,6 +2278,12 @@ def admin_vehicle_edit(vehicle_id):
     if request.method == "POST":
         verificar_admin()
 
+        raw_plate = request.form.get("plate", "").strip()
+        plate = normalize_vehicle_plate(raw_plate) if raw_plate else None
+        if raw_plate and plate is None:
+            flash("La patente debe tener entre 5 y 8 letras o números.", "error")
+            return redirect(url_for("admin_vehicle_edit", vehicle_id=vehicle_id))
+
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
 
@@ -2269,6 +2319,7 @@ def admin_vehicle_edit(vehicle_id):
         accepts_trade = 1 if request.form.get("accepts_trade") == "on" else 0
 
         with get_db() as db:
+            ensure_vehicles_plate_column(db)
             vehicle = db.execute(
                 "SELECT province, location FROM vehicles WHERE id = %s",
                 (vehicle_id,)
@@ -2289,6 +2340,7 @@ def admin_vehicle_edit(vehicle_id):
                     category = %s,
                     brand = %s,
                     model = %s,
+                    plate = %s,
                     year = %s,
                     kilometers = %s,
                     price = %s,
@@ -2306,6 +2358,7 @@ def admin_vehicle_edit(vehicle_id):
                 request.form["category"].strip(),
                 request.form["brand"].strip(),
                 request.form["model"].strip(),
+                plate,
                 year,
                 kilometers,
                 price,
@@ -2331,6 +2384,7 @@ def admin_vehicle_edit(vehicle_id):
         session["admin_csrf_token"] = secrets.token_urlsafe(32)
 
     with get_db() as db:
+        ensure_vehicles_plate_column(db)
         vehicle = db.execute(
             "SELECT * FROM vehicles WHERE id = %s",
             (vehicle_id,)

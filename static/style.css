@@ -93,6 +93,9 @@ footer{text-align:center;color:var(--muted);padding:34px 15px;font-size:13px}
 .transfer-result input{margin-top:6px}
 .transfer-summary{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #dce5f6}
 .transfer-summary strong{color:#173b70}
+.dnrpa-paste-form{border-top:1px solid var(--line);padding-top:18px;margin-top:20px}
+.dnrpa-paste-form>label{display:block;font-weight:800;margin-bottom:5px}
+.dnrpa-paste-form textarea{margin:8px 0 12px;min-height:190px;font-family:monospace;font-size:13px}
 
 /* NUEVA PORTADA AUTOMATCHCBA */
 .hero-home{min-height:340px;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:55px 52px;overflow:hidden;position:relative;background:linear-gradient(115deg,#101e32 0%,#173b70 58%,#2864dc 100%)}

@@ -7,7 +7,7 @@
       <p class="eyebrow">PREPARÁ TU PUBLICACIÓN</p>
       <h2>Chequeos para vender</h2>
       <p class="muted">Guardá los datos de la transferencia y el resto de las consultas por patente.</p>
-      <p class="tiny">El estimador oficial no permite que AUTOMATCH lea el resultado de otra pestaña. Después de consultar DNRPA, compartime el resumen o una captura y puedo cargarlo en esta ficha.</p>
+      <p class="tiny">Consultá DNRPA en otra pestaña, copiá los dos resultados completos y pegálos en la ficha. AUTOMATCH extraerá y guardará los datos necesarios.</p>
     </div>
   </div>
 
@@ -94,12 +94,21 @@
           </div>
           <button class="button" type="submit">Guardar chequeo</button>
         </form>
+        <form method="post" class="dnrpa-paste-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="save_dnrpa_text">
+          <input type="hidden" name="check_id" value="{{ item.id }}">
+          <label for="dnrpa-results-{{ item.id }}">Pegar los resultados completos de DNRPA</label>
+          <p class="tiny">Pegá primero el resumen del cálculo con el valor declarado original y, debajo, el resumen del segundo cálculo con el valor de tabla. Cada uno debe incluir “Resumen de la Solicitud”. AUTOMATCH guardará los datos del vehículo, el valor de tabla y el costo final; el texto pegado no se conserva.</p>
+          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de la primera consulta y luego el de la segunda consulta…"></textarea>
+          <button class="button" type="submit">Extraer y guardar los datos</button>
+        </form>
       </article>
       {% endfor %}
     </div>
   {% else %}
     <div class="empty"><h3>Todavía no guardaste patentes</h3><p>Agregá un vehículo para llevar el seguimiento de sus consultas.</p></div>
   {% endif %}
-  <p class="tiny sale-check-note">Los estados y resultados guardados quedan en el panel de administración. Las consultas oficiales pueden requerir pago o CAPTCHA. La página de AUTOMATCH no puede leer automáticamente el resultado de otra pestaña.</p>
+  <p class="tiny sale-check-note">La consulta y el CAPTCHA se completan en el sitio oficial de DNRPA. Al pegar aquí ambos resultados, AUTOMATCH extrae y guarda solamente los datos seleccionados.</p>
 </section>
 {% endblock %}

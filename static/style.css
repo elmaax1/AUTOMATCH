@@ -86,6 +86,13 @@ footer{text-align:center;color:var(--muted);padding:34px 15px;font-size:13px}
 .official-links{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
 .official-links a{color:var(--blue);font-size:13px;font-weight:700}
 .sale-check-note{margin-top:18px}
+.transfer-result{border:1px solid #cddbf6;background:#f6f9ff;border-radius:12px;padding:16px;margin:18px 0}
+.transfer-result h3{margin:0 0 4px;font-size:17px}
+.transfer-result .sale-check-grid{margin-top:12px}
+.transfer-result label{display:block;font-weight:700;font-size:12px}
+.transfer-result input{margin-top:6px}
+.transfer-summary{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #dce5f6}
+.transfer-summary strong{color:#173b70}
 
 /* NUEVA PORTADA AUTOMATCHCBA */
 .hero-home{min-height:340px;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:55px 52px;overflow:hidden;position:relative;background:linear-gradient(115deg,#101e32 0%,#173b70 58%,#2864dc 100%)}

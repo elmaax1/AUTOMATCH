@@ -529,6 +529,15 @@ def ensure_vehicle_checks_table(db):
             vehicle_type VARCHAR(20) NOT NULL DEFAULT '',
             description VARCHAR(120) NOT NULL DEFAULT '',
             jurisdiction VARCHAR(120) NOT NULL DEFAULT '',
+            registration_province VARCHAR(80) NOT NULL DEFAULT '',
+            declared_value NUMERIC(14,2),
+            result_brand VARCHAR(80) NOT NULL DEFAULT '',
+            result_model VARCHAR(120) NOT NULL DEFAULT '',
+            result_type VARCHAR(80) NOT NULL DEFAULT '',
+            result_year_origin VARCHAR(80) NOT NULL DEFAULT '',
+            table_value NUMERIC(14,2),
+            final_declared_value NUMERIC(14,2),
+            transfer_cost NUMERIC(14,2),
             tax_status VARCHAR(20) NOT NULL DEFAULT 'pending',
             tax_notes TEXT NOT NULL DEFAULT '',
             tax_checked_at DATE,
@@ -546,6 +555,30 @@ def ensure_vehicle_checks_table(db):
             UNIQUE(user_id, plate)
         )
     """)
+    for column, definition in (
+        ("registration_province", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ("declared_value", "NUMERIC(14,2)"),
+        ("result_brand", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ("result_model", "VARCHAR(120) NOT NULL DEFAULT ''"),
+        ("result_type", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ("result_year_origin", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ("table_value", "NUMERIC(14,2)"),
+        ("final_declared_value", "NUMERIC(14,2)"),
+        ("transfer_cost", "NUMERIC(14,2)"),
+    ):
+        db.execute(
+            f"ALTER TABLE vehicle_sale_checks ADD COLUMN IF NOT EXISTS {column} {definition}"
+        )
+
+
+def parse_optional_amount(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    amount = Decimal(value)
+    if not amount.is_finite() or amount < 0:
+        raise InvalidOperation
+    return amount
 
 
 CHECK_STATUSES = {"pending", "clear", "debt", "requested", "verified", "not_applicable"}
@@ -565,18 +598,30 @@ def sale_checks():
             ensure_vehicle_checks_table(db)
             if action == "create":
                 plate = "".join(c for c in request.form.get("plate", "").upper() if c.isalnum())
+                province = request.form.get("registration_province", "").strip()
+                try:
+                    declared_value = parse_optional_amount(request.form.get("declared_value"))
+                except InvalidOperation:
+                    declared_value = None
                 if not 5 <= len(plate) <= 8:
                     flash("Ingresá una patente válida (entre 5 y 8 letras o números).", "error")
+                elif province not in PROVINCES:
+                    flash("Seleccioná una provincia de radicación válida.", "error")
+                elif declared_value is None or declared_value <= 0:
+                    flash("Ingresá un valor declarado válido.", "error")
                 else:
                     cursor = db.execute("""
-                            INSERT INTO vehicle_sale_checks (user_id, plate, vehicle_type, description, jurisdiction)
-                            VALUES (%s, %s, %s, %s, %s)
+                            INSERT INTO vehicle_sale_checks
+                                (user_id, plate, vehicle_type, description, jurisdiction,
+                                 registration_province, declared_value)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (user_id, plate) DO NOTHING
                             RETURNING id
                         """, (user_id, plate,
                               request.form.get("vehicle_type", "").strip()[:20],
                               request.form.get("description", "").strip()[:120],
-                              request.form.get("jurisdiction", "").strip()[:120]))
+                              request.form.get("jurisdiction", "").strip()[:120],
+                              province, declared_value))
                     if cursor.fetchone():
                         flash("Patente guardada en tus chequeos.", "success")
                     else:
@@ -593,19 +638,42 @@ def sale_checks():
                         break
                     values.extend((status, request.form.get(f"{field}_notes", "").strip()[:3000],
                                    request.form.get(f"{field}_checked_at") or None))
+                try:
+                    amounts = tuple(parse_optional_amount(request.form.get(field)) for field in (
+                        "table_value", "final_declared_value", "transfer_cost"
+                    ))
+                except InvalidOperation:
+                    amounts = None
+                    valid = False
+                province = request.form.get("registration_province", "").strip()
+                if province and province not in PROVINCES:
+                    valid = False
                 if valid:
                     try:
                         check_id = int(request.form.get("check_id", ""))
                     except ValueError:
                         abort(404)
-                    values.extend((request.form.get("jurisdiction", "").strip()[:120], check_id))
+                    values.extend((
+                        request.form.get("jurisdiction", "").strip()[:120],
+                        province,
+                        request.form.get("result_brand", "").strip()[:80],
+                        request.form.get("result_model", "").strip()[:120],
+                        request.form.get("result_type", "").strip()[:80],
+                        request.form.get("result_year_origin", "").strip()[:80],
+                        *amounts,
+                        check_id,
+                    ))
                     db.execute("""
                         UPDATE vehicle_sale_checks SET
                             tax_status=%s, tax_notes=%s, tax_checked_at=%s,
                             domain_status=%s, domain_notes=%s, domain_checked_at=%s,
                             fines_status=%s, fines_notes=%s, fines_checked_at=%s,
                             police_status=%s, police_notes=%s, police_checked_at=%s,
-                            jurisdiction=%s, updated_at=CURRENT_TIMESTAMP
+                            jurisdiction=%s, registration_province=%s,
+                            result_brand=%s, result_model=%s, result_type=%s,
+                            result_year_origin=%s, table_value=%s,
+                            final_declared_value=%s, transfer_cost=%s,
+                            updated_at=CURRENT_TIMESTAMP
                         WHERE id=%s
                     """, values)
                     flash("Chequeo actualizado.", "success")
@@ -626,7 +694,7 @@ def sale_checks():
             SELECT * FROM vehicle_sale_checks
             ORDER BY updated_at DESC, id DESC
         """).fetchall()
-    return render_template("sale_checks.html", checks=checks,
+    return render_template("sale_checks.html", checks=checks, provinces=PROVINCES,
                            csrf_token=get_form_csrf_token())
 
 @app.route("/registro", methods=["GET", "POST"])

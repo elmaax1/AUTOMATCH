@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Chequeos para vender | AUTOMATCHCBA{% endblock %}
+{% block content %}
+<section class="catalog-section">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">PREPARÁ TU PUBLICACIÓN</p>
+      <h2>Chequeos para vender</h2>
+      <p class="muted">Guardá el estado de cada consulta por patente y encontrá rápido lo que falta.</p>
+    </div>
+  </div>
+
+  <div class="form-card sale-check-add">
+    <h2>Agregar auto o moto</h2>
+    <form method="post" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="create">
+      <label>Patente<input name="plate" required maxlength="10" placeholder="AB123CD" autocomplete="off"></label>
+      <label>Tipo<select name="vehicle_type"><option value="Auto">Auto</option><option value="Moto">Moto</option><option value="Otro">Otro</option></select></label>
+      <label>Marca y modelo<input name="description" maxlength="120" placeholder="Ej.: Fiat Cronos 2021"></label>
+      <label>Provincia / municipio de radicación<input name="jurisdiction" maxlength="120" placeholder="Ej.: Córdoba, Villa Carlos Paz"></label>
+      <div class="full"><button class="button" type="submit">Guardar patente</button></div>
+    </form>
+  </div>
+
+  {% if checks %}
+    <div class="sale-check-list">
+      {% for item in checks %}
+      <article class="form-card sale-check-card">
+        <div class="sale-check-title">
+          <div><p class="eyebrow">{{ item.vehicle_type or 'VEHÍCULO' }} · {{ item.plate }}</p>
+          <h2>{{ item.description or 'Ficha de preparación para la venta' }}</h2>
+          <p class="muted">{{ item.jurisdiction or 'Jurisdicción todavía no indicada' }}</p></div>
+          <form method="post" onsubmit="return confirm('¿Eliminar esta ficha y sus notas?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="check_id" value="{{ item.id }}">
+            <button class="text-button" type="submit">Eliminar</button>
+          </form>
+        </div>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="update"><input type="hidden" name="check_id" value="{{ item.id }}">
+          <label class="jurisdiction-edit">Provincia / municipio de radicación<input name="jurisdiction" maxlength="120" value="{{ item.jurisdiction }}" placeholder="Ej.: Córdoba, Villa Carlos Paz"></label>
+          <div class="sale-check-grid">
+            {% set checks_data = [
+              ('tax', 'Deuda de patente / tributos', item.tax_status, item.tax_notes, item.tax_checked_at, 'Consultar en Rentas de la provincia o municipio donde está radicado.'),
+              ('domain', 'Informe de dominio', item.domain_status, item.domain_notes, item.domain_checked_at, 'DNRPA: situación registral, prendas, embargos y otras afectaciones.'),
+              ('fines', 'Informe de infracciones (13D)', item.fines_status, item.fines_notes, item.fines_checked_at, 'Informe de deuda por multas; puede solicitarse y abonarse en línea.'),
+              ('police', 'Verificación policial (Formulario 12)', item.police_status, item.police_notes, item.police_checked_at, 'La consulta o vigencia debe confirmarse según trámite y jurisdicción.')
+            ] %}
+            {% for key, title, status, notes, checked_at, help_text in checks_data %}
+            <section class="sale-check-item">
+              <h3>{{ title }}</h3><p class="tiny">{{ help_text }}</p>
+              <label>Estado<select name="{{ key }}_status">
+                <option value="pending" {% if status == 'pending' %}selected{% endif %}>Pendiente</option>
+                <option value="requested" {% if status == 'requested' %}selected{% endif %}>Solicitado / en trámite</option>
+                <option value="clear" {% if status == 'clear' %}selected{% endif %}>Sin deuda / sin novedades</option>
+                <option value="debt" {% if status == 'debt' %}selected{% endif %}>Registra deuda / novedades</option>
+                <option value="verified" {% if status == 'verified' %}selected{% endif %}>Verificado / vigente</option>
+                <option value="not_applicable" {% if status == 'not_applicable' %}selected{% endif %}>No corresponde</option>
+              </select></label>
+              <label>Fecha de consulta<input type="date" name="{{ key }}_checked_at" value="{{ checked_at or '' }}"></label>
+              <label>Resultado / referencia<input name="{{ key }}_notes" maxlength="3000" value="{{ notes }}" placeholder="Importe, vencimiento, número de trámite o dónde está el comprobante"></label>
+            </section>
+            {% endfor %}
+          </div>
+          <div class="official-links">
+            <a href="https://www.argentina.gob.ar/servicio/solicitar-un-informe-de-dominio-del-automotor" target="_blank" rel="noopener">Solicitar informe de dominio en DNRPA ↗</a>
+            <a href="https://www.argentina.gob.ar/node/159392" target="_blank" rel="noopener">Informe de infracciones ↗</a>
+            <a href="https://www.argentina.gob.ar/node/37023" target="_blank" rel="noopener">Información sobre verificación y transferencia ↗</a>
+          </div>
+          <button class="button" type="submit">Guardar chequeo</button>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty"><h3>Todavía no guardaste patentes</h3><p>Agregá un vehículo para llevar el seguimiento de sus consultas.</p></div>
+  {% endif %}
+  <p class="tiny sale-check-note">Los estados y notas quedan guardados en tu cuenta. Las consultas oficiales pueden requerir pago o datos del titular; registrá acá el resultado y la fecha para tenerlo a mano.</p>
+</section>
+{% endblock %}

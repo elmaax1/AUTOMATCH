@@ -519,6 +519,116 @@ def favorites():
 
     return render_template("favorites.html", vehicles=vehicles)
 
+
+def ensure_vehicle_checks_table(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS vehicle_sale_checks (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            plate VARCHAR(8) NOT NULL,
+            vehicle_type VARCHAR(20) NOT NULL DEFAULT '',
+            description VARCHAR(120) NOT NULL DEFAULT '',
+            jurisdiction VARCHAR(120) NOT NULL DEFAULT '',
+            tax_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            tax_notes TEXT NOT NULL DEFAULT '',
+            tax_checked_at DATE,
+            domain_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            domain_notes TEXT NOT NULL DEFAULT '',
+            domain_checked_at DATE,
+            fines_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            fines_notes TEXT NOT NULL DEFAULT '',
+            fines_checked_at DATE,
+            police_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            police_notes TEXT NOT NULL DEFAULT '',
+            police_checked_at DATE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, plate)
+        )
+    """)
+
+
+CHECK_STATUSES = {"pending", "clear", "debt", "requested", "verified", "not_applicable"}
+
+
+@app.route("/admin/chequeos", methods=["GET", "POST"])
+@login_required
+def sale_checks():
+    user = current_user()
+    if not user or user["role"] != "admin":
+        abort(403)
+    user_id = user["id"]
+    if request.method == "POST":
+        verify_form_csrf()
+        action = request.form.get("action", "create")
+        with get_db() as db:
+            ensure_vehicle_checks_table(db)
+            if action == "create":
+                plate = "".join(c for c in request.form.get("plate", "").upper() if c.isalnum())
+                if not 5 <= len(plate) <= 8:
+                    flash("Ingresá una patente válida (entre 5 y 8 letras o números).", "error")
+                else:
+                    cursor = db.execute("""
+                            INSERT INTO vehicle_sale_checks (user_id, plate, vehicle_type, description, jurisdiction)
+                            VALUES (%s, %s, %s, %s, %s)
+                            ON CONFLICT (user_id, plate) DO NOTHING
+                            RETURNING id
+                        """, (user_id, plate,
+                              request.form.get("vehicle_type", "").strip()[:20],
+                              request.form.get("description", "").strip()[:120],
+                              request.form.get("jurisdiction", "").strip()[:120]))
+                    if cursor.fetchone():
+                        flash("Patente guardada en tus chequeos.", "success")
+                    else:
+                        flash("Esa patente ya está en tu lista.", "error")
+            elif action == "update":
+                check_id = request.form.get("check_id", "")
+                valid = True
+                fields = ("tax", "domain", "fines", "police")
+                values = []
+                for field in fields:
+                    status = request.form.get(f"{field}_status", "pending")
+                    if status not in CHECK_STATUSES:
+                        valid = False
+                        break
+                    values.extend((status, request.form.get(f"{field}_notes", "").strip()[:3000],
+                                   request.form.get(f"{field}_checked_at") or None))
+                if valid:
+                    try:
+                        check_id = int(request.form.get("check_id", ""))
+                    except ValueError:
+                        abort(404)
+                    values.extend((request.form.get("jurisdiction", "").strip()[:120], check_id))
+                    db.execute("""
+                        UPDATE vehicle_sale_checks SET
+                            tax_status=%s, tax_notes=%s, tax_checked_at=%s,
+                            domain_status=%s, domain_notes=%s, domain_checked_at=%s,
+                            fines_status=%s, fines_notes=%s, fines_checked_at=%s,
+                            police_status=%s, police_notes=%s, police_checked_at=%s,
+                            jurisdiction=%s, updated_at=CURRENT_TIMESTAMP
+                        WHERE id=%s
+                    """, values)
+                    flash("Chequeo actualizado.", "success")
+                else:
+                    flash("El estado elegido no es válido.", "error")
+            elif action == "delete":
+                try:
+                    check_id = int(request.form.get("check_id", ""))
+                except ValueError:
+                    abort(404)
+                db.execute("DELETE FROM vehicle_sale_checks WHERE id=%s", (check_id,))
+                flash("Patente eliminada de tus chequeos.", "success")
+        return redirect(url_for("sale_checks"))
+
+    with get_db() as db:
+        ensure_vehicle_checks_table(db)
+        checks = db.execute("""
+            SELECT * FROM vehicle_sale_checks
+            ORDER BY updated_at DESC, id DESC
+        """).fetchall()
+    return render_template("sale_checks.html", checks=checks,
+                           csrf_token=get_form_csrf_token())
+
 @app.route("/registro", methods=["GET", "POST"])
 def register():
     next_url = request.args.get("next", "")

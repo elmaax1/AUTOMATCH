@@ -29,6 +29,9 @@
     <a href="{{ url_for('index') }}">Vehículos</a>
     {% if usuario_actual %}
       <a href="{{ url_for('favorites') }}">Mis favoritos</a>
+      {% if usuario_actual.role == 'admin' %}
+        <a href="{{ url_for('admin_dashboard') }}">Administración</a>
+      {% endif %}
       <a class="nav-cta" href="{{ url_for('publish') }}">Publicar vehículo</a>
       <span class="nav-user">Hola, {{ usuario_actual.name }}</span>
       <form method="post" action="{{ url_for('logout') }}" style="display: inline; margin: 0;">

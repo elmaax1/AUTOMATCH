@@ -96,6 +96,16 @@ footer{text-align:center;color:var(--muted);padding:34px 15px;font-size:13px}
 .dnrpa-paste-form{border-top:1px solid var(--line);padding-top:18px;margin-top:20px}
 .dnrpa-paste-form>label{display:block;font-weight:800;margin-bottom:5px}
 .dnrpa-paste-form textarea{margin:8px 0 12px;min-height:190px;font-family:monospace;font-size:13px}
+.check-list-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.check-list-card{overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:15px}
+.check-cover{display:block;height:200px;background:#e9eef5}
+.check-cover img{width:100%;height:100%;object-fit:cover}
+.check-cover-empty{height:100%;display:grid;place-items:center;color:var(--muted);font-weight:700}
+.check-list-card-body{padding:18px}
+.check-list-card-body h3{font-size:25px;margin:0}
+.check-list-card-body p{margin:6px 0}
+.detail-check-cover{display:flex;align-items:center;gap:14px;margin:18px 0;color:var(--muted);font-size:13px}
+.detail-check-cover img{width:160px;height:110px;object-fit:cover;border-radius:10px}
 
 /* NUEVA PORTADA AUTOMATCHCBA */
 .hero-home{min-height:340px;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:55px 52px;overflow:hidden;position:relative;background:linear-gradient(115deg,#101e32 0%,#173b70 58%,#2864dc 100%)}
@@ -137,6 +147,8 @@ nav{gap:10px;font-size:12px}
 .search-home{padding:19px}
 .sale-check-grid{grid-template-columns:1fr}
 .sale-check-title{flex-direction:column}
+.check-list-grid{grid-template-columns:1fr}
+.detail-check-cover{align-items:flex-start;flex-direction:column}
 }
 
 /* FAVORITOS */

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Vehículos chequeados | AUTOMATCHCBA{% endblock %}
+{% block content %}
+<section class="catalog-section">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">PANEL DE ADMINISTRACIÓN</p>
+      <h2>Vehículos chequeados</h2>
+      <p class="muted">Cada patente tiene su propia ficha con los informes y resultados guardados.</p>
+    </div>
+    <a class="text-link" href="{{ url_for('admin_dashboard') }}">Volver a administración</a>
+  </div>
+
+  <div class="form-card sale-check-add">
+    <h2>Agregar una patente</h2>
+    <form method="post" action="{{ url_for('sale_checks') }}" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="create">
+      <label>Patente<input name="plate" required maxlength="10" placeholder="AB123CD" autocomplete="off"></label>
+      <label>Valor declarado<input name="declared_value" type="number" min="0.01" step="0.01" required placeholder="Ej.: 2000000"></label>
+      <label>Provincia de radicación<select name="registration_province" required><option value="">Seleccioná una provincia</option>{% for province in provinces %}<option value="{{ province }}">{{ province }}</option>{% endfor %}</select></label>
+      <label>Tipo<select name="vehicle_type"><option value="Auto">Auto</option><option value="Moto">Moto</option><option value="Otro">Otro</option></select></label>
+      <label>Marca y modelo<input name="description" maxlength="120" placeholder="Ej.: Fiat Cronos 2021"></label>
+      <label>Provincia / municipio de radicación<input name="jurisdiction" maxlength="120" placeholder="Ej.: Córdoba, Villa Carlos Paz"></label>
+      <label class="full">Vincular a una publicación para mostrar su foto de portada
+        <select name="linked_vehicle_id">
+          <option value="">Sin publicación vinculada</option>
+          {% for vehicle in published_vehicles %}
+          <option value="{{ vehicle.id }}">{{ vehicle.brand }} {{ vehicle.model }} · {{ vehicle.year }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="full"><button class="button" type="submit">Guardar patente</button></div>
+    </form>
+  </div>
+
+  {% if checks %}
+  <div class="check-list-grid">
+    {% for item in checks %}
+    <article class="check-list-card">
+      <a class="check-cover" href="{{ url_for('sale_checks', check_id=item.id) }}" aria-label="Abrir ficha de {{ item.plate }}">
+        {% if item.cover_photo_url %}
+        <img src="{{ item.cover_photo_url }}" alt="Portada de {{ item.linked_brand }} {{ item.linked_model }}">
+        {% else %}
+        <div class="check-cover-empty">Sin foto de portada</div>
+        {% endif %}
+      </a>
+      <div class="check-list-card-body">
+        <p class="eyebrow">{{ item.vehicle_type or 'VEHÍCULO' }}</p>
+        <h3>{{ item.plate }}</h3>
+        <p>{{ item.description or item.linked_brand or 'Ficha de patente' }}</p>
+        <p class="muted">{{ item.registration_province or item.jurisdiction or 'Radicación no indicada' }}</p>
+        <a class="button" href="{{ url_for('sale_checks', check_id=item.id) }}">Abrir ficha</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><h3>No hay vehículos chequeados todavía</h3><p>Agregá una patente para crear su ficha.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

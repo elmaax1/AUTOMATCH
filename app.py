@@ -530,6 +530,7 @@ def ensure_vehicle_checks_table(db):
             vehicle_type VARCHAR(20) NOT NULL DEFAULT '',
             description VARCHAR(120) NOT NULL DEFAULT '',
             jurisdiction VARCHAR(120) NOT NULL DEFAULT '',
+            linked_vehicle_id BIGINT REFERENCES vehicles(id) ON DELETE SET NULL,
             registration_province VARCHAR(80) NOT NULL DEFAULT '',
             declared_value NUMERIC(14,2),
             result_brand VARCHAR(80) NOT NULL DEFAULT '',
@@ -558,6 +559,7 @@ def ensure_vehicle_checks_table(db):
     """)
     for column, definition in (
         ("registration_province", "VARCHAR(80) NOT NULL DEFAULT ''"),
+        ("linked_vehicle_id", "BIGINT REFERENCES vehicles(id) ON DELETE SET NULL"),
         ("declared_value", "NUMERIC(14,2)"),
         ("result_brand", "VARCHAR(80) NOT NULL DEFAULT ''"),
         ("result_model", "VARCHAR(120) NOT NULL DEFAULT ''"),
@@ -682,8 +684,9 @@ CHECK_STATUSES = {"pending", "clear", "debt", "requested", "verified", "not_appl
 
 
 @app.route("/admin/chequeos", methods=["GET", "POST"])
+@app.route("/admin/chequeos/<int:check_id>", methods=["GET", "POST"])
 @login_required
-def sale_checks():
+def sale_checks(check_id=None):
     user = current_user()
     if not user or user["role"] != "admin":
         abort(403)
@@ -693,9 +696,14 @@ def sale_checks():
         action = request.form.get("action", "create")
         with get_db() as db:
             ensure_vehicle_checks_table(db)
-            if action == "create":
+            if action == "create" and check_id is None:
                 plate = "".join(c for c in request.form.get("plate", "").upper() if c.isalnum())
                 province = request.form.get("registration_province", "").strip()
+                linked_vehicle_id = request.form.get("linked_vehicle_id", "").strip()
+                try:
+                    linked_vehicle_id = int(linked_vehicle_id) if linked_vehicle_id else None
+                except ValueError:
+                    linked_vehicle_id = -1
                 try:
                     declared_value = parse_optional_amount(request.form.get("declared_value"))
                 except InvalidOperation:
@@ -706,25 +714,29 @@ def sale_checks():
                     flash("Seleccioná una provincia de radicación válida.", "error")
                 elif declared_value is None or declared_value <= 0:
                     flash("Ingresá un valor declarado válido.", "error")
+                elif linked_vehicle_id is not None and not db.execute(
+                    "SELECT 1 FROM vehicles WHERE id=%s AND status='published'",
+                    (linked_vehicle_id,)
+                ).fetchone():
+                    flash("Elegí una publicación que siga activa.", "error")
                 else:
                     cursor = db.execute("""
                             INSERT INTO vehicle_sale_checks
                                 (user_id, plate, vehicle_type, description, jurisdiction,
-                                 registration_province, declared_value)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                 registration_province, declared_value, linked_vehicle_id)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (user_id, plate) DO NOTHING
                             RETURNING id
                         """, (user_id, plate,
                               request.form.get("vehicle_type", "").strip()[:20],
                               request.form.get("description", "").strip()[:120],
                               request.form.get("jurisdiction", "").strip()[:120],
-                              province, declared_value))
+                              province, declared_value, linked_vehicle_id))
                     if cursor.fetchone():
                         flash("Patente guardada en tus chequeos.", "success")
                     else:
                         flash("Esa patente ya está en tu lista.", "error")
-            elif action == "update":
-                check_id = request.form.get("check_id", "")
+            elif action == "update" and check_id is not None:
                 valid = True
                 fields = ("tax", "domain", "fines", "police")
                 values = []
@@ -745,14 +757,22 @@ def sale_checks():
                 province = request.form.get("registration_province", "").strip()
                 if province and province not in PROVINCES:
                     valid = False
+                linked_vehicle_id = request.form.get("linked_vehicle_id", "").strip()
+                try:
+                    linked_vehicle_id = int(linked_vehicle_id) if linked_vehicle_id else None
+                except ValueError:
+                    linked_vehicle_id = -1
+                    valid = False
+                if linked_vehicle_id is not None and linked_vehicle_id != -1 and not db.execute(
+                    "SELECT 1 FROM vehicles WHERE id=%s AND status='published'",
+                    (linked_vehicle_id,)
+                ).fetchone():
+                    valid = False
                 if valid:
-                    try:
-                        check_id = int(request.form.get("check_id", ""))
-                    except ValueError:
-                        abort(404)
                     values.extend((
                         request.form.get("jurisdiction", "").strip()[:120],
                         province,
+                        linked_vehicle_id,
                         request.form.get("result_brand", "").strip()[:80],
                         request.form.get("result_model", "").strip()[:120],
                         request.form.get("result_type", "").strip()[:80],
@@ -767,6 +787,7 @@ def sale_checks():
                             fines_status=%s, fines_notes=%s, fines_checked_at=%s,
                             police_status=%s, police_notes=%s, police_checked_at=%s,
                             jurisdiction=%s, registration_province=%s,
+                            linked_vehicle_id=%s,
                             result_brand=%s, result_model=%s, result_type=%s,
                             result_year_origin=%s, table_value=%s,
                             final_declared_value=%s, transfer_cost=%s,
@@ -776,11 +797,7 @@ def sale_checks():
                     flash("Chequeo actualizado.", "success")
                 else:
                     flash("El estado elegido no es válido.", "error")
-            elif action == "save_dnrpa_text":
-                try:
-                    check_id = int(request.form.get("check_id", ""))
-                except ValueError:
-                    abort(404)
+            elif action == "save_dnrpa_text" and check_id is not None:
                 vehicle = db.execute(
                     "SELECT id, declared_value FROM vehicle_sale_checks WHERE id=%s",
                     (check_id,)
@@ -814,23 +831,51 @@ def sale_checks():
                                 result["final_declared_value"], result["transfer_cost"], check_id
                             ))
                             flash("Datos de las dos consultas DNRPA guardados en la ficha.", "success")
-            elif action == "delete":
-                try:
-                    check_id = int(request.form.get("check_id", ""))
-                except ValueError:
-                    abort(404)
+            elif action == "delete" and check_id is not None:
                 db.execute("DELETE FROM vehicle_sale_checks WHERE id=%s", (check_id,))
                 flash("Patente eliminada de tus chequeos.", "success")
-        return redirect(url_for("sale_checks"))
+        return redirect(url_for("sale_checks", check_id=check_id) if check_id is not None and action != "delete" else url_for("sale_checks"))
 
     with get_db() as db:
         ensure_vehicle_checks_table(db)
-        checks = db.execute("""
-            SELECT * FROM vehicle_sale_checks
-            ORDER BY updated_at DESC, id DESC
+        if check_id is not None:
+            record = db.execute("""
+                SELECT c.*, v.brand AS linked_brand, v.model AS linked_model,
+                       (SELECT p.filename FROM vehicle_photos p
+                        WHERE p.vehicle_id=v.id
+                        ORDER BY p.is_cover DESC, p.id LIMIT 1) AS linked_photo
+                FROM vehicle_sale_checks c
+                LEFT JOIN vehicles v ON v.id=c.linked_vehicle_id AND v.status='published'
+                WHERE c.id=%s
+            """, (check_id,)).fetchone()
+            if not record:
+                abort(404)
+            item = dict(record)
+            item["cover_photo_url"] = get_public_photo_url(item["linked_photo"]) if item.get("linked_photo") else None
+            checks = [item]
+        else:
+            checks = db.execute("""
+                SELECT c.*, v.brand AS linked_brand, v.model AS linked_model,
+                       (SELECT p.filename FROM vehicle_photos p
+                        WHERE p.vehicle_id=v.id
+                        ORDER BY p.is_cover DESC, p.id LIMIT 1) AS linked_photo
+                FROM vehicle_sale_checks c
+                LEFT JOIN vehicles v ON v.id=c.linked_vehicle_id AND v.status='published'
+                ORDER BY c.updated_at DESC, c.id DESC
+            """).fetchall()
+            checks = [dict(item) for item in checks]
+            for item in checks:
+                item["cover_photo_url"] = get_public_photo_url(item["linked_photo"]) if item.get("linked_photo") else None
+        published_vehicles = db.execute("""
+            SELECT id, brand, model, year FROM vehicles
+            WHERE status='published' ORDER BY brand, model, year DESC, id DESC
         """).fetchall()
-    return render_template("sale_checks.html", checks=checks, provinces=PROVINCES,
-                           csrf_token=get_form_csrf_token())
+    template = "sale_checks.html" if check_id is not None else "sale_check_list.html"
+    return render_template(
+        template, checks=checks, provinces=PROVINCES,
+        published_vehicles=published_vehicles, detail_mode=check_id is not None,
+        csrf_token=get_form_csrf_token()
+    )
 
 @app.route("/registro", methods=["GET", "POST"])
 def register():

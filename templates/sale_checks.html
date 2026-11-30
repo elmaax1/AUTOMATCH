@@ -39,12 +39,22 @@
             <button class="text-button" type="submit">Eliminar</button>
           </form>
         </div>
+        <form method="post" class="dnrpa-paste-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="save_dnrpa_text">
+          <input type="hidden" name="check_id" value="{{ item.id }}">
+          <label for="dnrpa-results-{{ item.id }}">Pegar los resultados completos de DNRPA</label>
+          <p class="tiny">Pegá primero el resumen del cálculo con el valor declarado original y, debajo, el resumen del segundo cálculo con el valor de tabla. Cada uno debe incluir “Resumen de la Solicitud”. AUTOMATCH guardará los datos del vehículo, el valor de tabla y el costo final; el texto pegado no se conserva.</p>
+          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de la primera consulta y luego el de la segunda consulta…"></textarea>
+          <button class="button" type="submit">Extraer y guardar los datos</button>
+        </form>
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="update"><input type="hidden" name="check_id" value="{{ item.id }}">
           <label class="jurisdiction-edit">Provincia de radicación<select name="registration_province"><option value="">Seleccioná una provincia</option>{% for province in provinces %}<option value="{{ province }}" {% if item.registration_province == province %}selected{% endif %}>{{ province }}</option>{% endfor %}</select></label>
           <label class="jurisdiction-edit">Provincia / municipio de radicación<input name="jurisdiction" maxlength="120" value="{{ item.jurisdiction }}" placeholder="Ej.: Córdoba, Villa Carlos Paz"></label>
           <section class="transfer-result">
             <h3>Resultado del estimador de transferencia</h3>
+            <p><strong>Patente:</strong> {{ item.plate }}</p>
             <p class="tiny">Registrá aquí los datos del resultado final de DNRPA, usando como valor declarado el valor de tabla de la consulta inicial.</p>
             <div class="sale-check-grid">
               <label>Marca<input name="result_brand" maxlength="80" value="{{ item.result_brand }}"></label>
@@ -93,15 +103,6 @@
             <a href="https://www.argentina.gob.ar/node/37023" target="_blank" rel="noopener">Información sobre verificación y transferencia ↗</a>
           </div>
           <button class="button" type="submit">Guardar chequeo</button>
-        </form>
-        <form method="post" class="dnrpa-paste-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="action" value="save_dnrpa_text">
-          <input type="hidden" name="check_id" value="{{ item.id }}">
-          <label for="dnrpa-results-{{ item.id }}">Pegar los resultados completos de DNRPA</label>
-          <p class="tiny">Pegá primero el resumen del cálculo con el valor declarado original y, debajo, el resumen del segundo cálculo con el valor de tabla. Cada uno debe incluir “Resumen de la Solicitud”. AUTOMATCH guardará los datos del vehículo, el valor de tabla y el costo final; el texto pegado no se conserva.</p>
-          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de la primera consulta y luego el de la segunda consulta…"></textarea>
-          <button class="button" type="submit">Extraer y guardar los datos</button>
         </form>
       </article>
       {% endfor %}

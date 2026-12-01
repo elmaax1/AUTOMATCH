@@ -44,7 +44,7 @@
       <label class="full">Localidad o barrio
         <input name="neighborhood" placeholder="Ej. Villa Allende, Nueva Córdoba, Centro">
       </label>
-      <label class="full">Descripción<textarea name="description" rows="4" placeholder="Estado, equipamiento, detalles..."></textarea></label>
+      <label class="full">Descripción<textarea name="description" id="vehicle-description" rows="4" placeholder="Estado, equipamiento, detalles..."></textarea></label>
     </div>
 
     <section class="full" style="margin-bottom:24px;">
@@ -206,6 +206,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("vehicle-brand").value = brand;
     document.getElementById("vehicle-model").value = model;
     document.getElementById("vehicle-year").value = yearMatch[0];
+    document.getElementById("vehicle-description").value = [brand, model, yearMatch[0]].filter(Boolean).join(" ");
     document.getElementById("vehicle-category").value = category;
     provinceSelect.value = option.value;
     feedback.textContent = "Datos extraídos. Revisá los campos y completá patente, precio y demás datos antes de publicar.";

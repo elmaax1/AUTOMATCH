@@ -35,8 +35,8 @@
           <input type="hidden" name="action" value="save_dnrpa_text">
           <input type="hidden" name="check_id" value="{{ item.id }}">
           <label for="dnrpa-results-{{ item.id }}">Pegar los resultados completos de DNRPA</label>
-          <p class="tiny">Pegá primero el resumen del cálculo con el valor declarado original y, debajo, el resumen del segundo cálculo con el valor de tabla. Cada uno debe incluir “Resumen de la Solicitud”. AUTOMATCH guardará los datos del vehículo, el valor de tabla y el costo final; el texto pegado no se conserva.</p>
-          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de la primera consulta y luego el de la segunda consulta…"></textarea>
+          <p class="tiny">Pegá una sola vez el resultado completo de la consulta del estimador DNRPA. AUTOMATCH extraerá provincia de radicación, marca, modelo, tipo, año, valor declarado, valor de tabla y costo total final del presupuesto. El texto pegado no se conserva.</p>
+          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de una sola consulta DNRPA…"></textarea>
           <button class="button" type="submit">Extraer y guardar los datos</button>
         </form>
         <form method="post">
@@ -54,14 +54,14 @@
           <section class="transfer-result">
             <h3>Resultado del estimador de transferencia</h3>
             <p><strong>Patente:</strong> {{ item.plate }}</p>
-            <p class="tiny">Registrá aquí los datos del resultado final de DNRPA, usando como valor declarado el valor de tabla de la consulta inicial.</p>
+            <p class="tiny">Registrá aquí los datos del resultado final de DNRPA, con los valores extraídos de la única consulta pegada.</p>
             <div class="sale-check-grid">
               <label>Marca<input name="result_brand" maxlength="80" value="{{ item.result_brand }}"></label>
               <label>Modelo<input name="result_model" maxlength="120" value="{{ item.result_model }}"></label>
               <label>Tipo<input name="result_type" maxlength="80" value="{{ item.result_type }}"></label>
               <label>Año / origen<input name="result_year_origin" maxlength="80" value="{{ item.result_year_origin }}" placeholder="Ej.: 2017 / NACIONAL"></label>
               <label>Valor de tabla<input name="table_value" type="number" min="0" step="0.01" value="{{ item.table_value or '' }}"></label>
-              <label>Valor declarado del segundo cálculo<input name="final_declared_value" type="number" min="0" step="0.01" value="{{ item.final_declared_value or '' }}"></label>
+              <label>Valor declarado<input name="final_declared_value" type="number" min="0" step="0.01" value="{{ item.final_declared_value or '' }}"></label>
               <label>Costo final de transferencia en el Registro<input name="transfer_cost" type="number" min="0" step="0.01" value="{{ item.transfer_cost or '' }}"></label>
             </div>
             {% if item.result_brand or item.table_value or item.transfer_cost %}
@@ -109,6 +109,6 @@
   {% else %}
     <div class="empty"><h3>Todavía no guardaste patentes</h3><p>Agregá un vehículo para llevar el seguimiento de sus consultas.</p></div>
   {% endif %}
-  <p class="tiny sale-check-note">La consulta y el CAPTCHA se completan en el sitio oficial de DNRPA. Al pegar aquí ambos resultados, AUTOMATCH extrae y guarda solamente los datos seleccionados.</p>
+  <p class="tiny sale-check-note">La consulta y el CAPTCHA se completan en el sitio oficial de DNRPA. Al pegar aquí una consulta completa, AUTOMATCH extrae y guarda solamente los datos seleccionados.</p>
 </section>
 {% endblock %}

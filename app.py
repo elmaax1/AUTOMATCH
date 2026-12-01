@@ -661,48 +661,45 @@ def _parse_dnrpa_amount(value):
 
 
 def parse_dnrpa_pasted_results(text):
-    pieces = re.split(r"(?i)Resumen\s+de\s+la\s+Solicitud", text)
-    sections = [section.strip() for section in pieces[1:] if section.strip()]
-    if not sections:
-        raise ValueError("Pegá el resultado completo del estimador, incluyendo el resumen de la solicitud.")
+    """Extrae los datos de una única consulta completa del estimador DNRPA."""
+    if not text or not text.strip():
+        raise ValueError("Pegá el resultado completo de una consulta del estimador DNRPA.")
 
-    first_result = sections[0]
-    final_result = sections[-1]
-    first_declared = _parse_dnrpa_amount(
-        _extract_dnrpa_field(first_result, "Valor Declarado")
+    declared_value = _parse_dnrpa_amount(
+        _extract_dnrpa_field(text, "Valor Declarado")
     )
-    table_value = _parse_dnrpa_amount(_extract_dnrpa_field(first_result, "Valor Tabla"))
-    final_declared = _parse_dnrpa_amount(
-        _extract_dnrpa_field(final_result, "Valor Declarado")
+    table_value = _parse_dnrpa_amount(
+        _extract_dnrpa_field(text, "Valor Tabla")
     )
     if table_value is None:
-        table_value = _parse_dnrpa_amount(_extract_dnrpa_field(final_result, "Valor Tabla"))
-    if table_value is None:
-        raise ValueError("No pude encontrar el valor de tabla en el resultado.")
-    if len(sections) > 1 and final_declared is None:
-        raise ValueError("No pude encontrar el valor declarado del segundo resultado.")
-    if len(sections) > 1 and table_value != final_declared:
-        raise ValueError("El segundo cálculo debe usar como valor declarado el valor de tabla del primero.")
+        raise ValueError("No pude encontrar el valor de tabla en la consulta.")
 
-    budget_index = _normalized_text(final_result).rfind("presupuesto")
-    budget_text = final_result[budget_index:] if budget_index >= 0 else final_result
+    budget_match = re.search(r"(?i)presupuesto", text)
+    if not budget_match:
+        raise ValueError("No encontré la sección Presupuesto en la consulta.")
+    budget_text = text[budget_match.start():]
     money_values = re.findall(r"-?\s*\$\s*\d[\d.]*,\d{2}", budget_text)
     transfer_cost = _parse_dnrpa_amount(money_values[-1]) if money_values else None
     if transfer_cost is None:
-        raise ValueError("No pude identificar el costo total del segundo presupuesto.")
+        raise ValueError("No pude identificar el costo total final del presupuesto.")
+
+    year_origin = _extract_dnrpa_field(text, "Año / Origen") or ""
+    year_match = re.search(r"\b(19\d{2}|20\d{2})\b", year_origin)
+    year_only = year_match.group(1) if year_match else year_origin.strip()
 
     vehicle = {
-        "brand": _extract_dnrpa_field(final_result, "Marca") or _extract_dnrpa_field(first_result, "Marca") or "",
-        "model": _extract_dnrpa_field(final_result, "Modelo") or _extract_dnrpa_field(first_result, "Modelo") or "",
-        "type": _extract_dnrpa_field(final_result, "Tipo") or _extract_dnrpa_field(first_result, "Tipo") or "",
-        "year_origin": _extract_dnrpa_field(final_result, "Año / Origen") or _extract_dnrpa_field(first_result, "Año / Origen") or "",
-        "first_declared_value": first_declared,
+        "brand": _extract_dnrpa_field(text, "Marca") or "",
+        "model": _extract_dnrpa_field(text, "Modelo") or "",
+        "type": _extract_dnrpa_field(text, "Tipo") or "",
+        "year_origin": year_only,
+        "registration_province": _extract_dnrpa_field(text, "Provincia Radicación") or "",
+        "first_declared_value": declared_value,
         "table_value": table_value,
-        "final_declared_value": final_declared,
+        "final_declared_value": declared_value,
         "transfer_cost": transfer_cost,
     }
-    if not all(vehicle[key] for key in ("brand", "model", "type", "year_origin")):
-        raise ValueError("No pude encontrar todos los datos del vehículo en el primer resultado.")
+    if not all(vehicle[key] for key in ("brand", "model", "type", "year_origin", "registration_province")):
+        raise ValueError("No pude encontrar provincia, marca, modelo, tipo y año. Revisá que hayas copiado la consulta completa.")
     return vehicle
 
 
@@ -851,21 +848,23 @@ def sale_checks(check_id=None):
                         if (vehicle["declared_value"] is not None
                                 and result["first_declared_value"] is not None
                                 and vehicle["declared_value"] != result["first_declared_value"]):
-                            flash("El valor declarado de la primera consulta no coincide con el guardado en la ficha.", "error")
+                            flash("El valor declarado de la consulta no coincide con el guardado en la ficha.", "error")
                         else:
                             db.execute("""
                                 UPDATE vehicle_sale_checks SET
+                                    registration_province=%s,
                                     result_brand=%s, result_model=%s, result_type=%s,
                                     result_year_origin=%s, table_value=%s,
                                     final_declared_value=%s, transfer_cost=%s,
                                     updated_at=CURRENT_TIMESTAMP
                                 WHERE id=%s
                             """, (
+                                result["registration_province"],
                                 result["brand"], result["model"], result["type"],
                                 result["year_origin"], result["table_value"],
                                 result["final_declared_value"], result["transfer_cost"], check_id
                             ))
-                            flash("Datos de las dos consultas DNRPA guardados en la ficha.", "success")
+                            flash("Datos de la consulta DNRPA guardados en la ficha.", "success")
             elif action == "delete" and check_id is not None:
                 db.execute("DELETE FROM vehicle_sale_checks WHERE id=%s", (check_id,))
                 flash("Patente eliminada de tus chequeos.", "success")

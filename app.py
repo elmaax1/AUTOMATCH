@@ -848,7 +848,7 @@ def sale_checks(check_id=None):
                         if (vehicle["declared_value"] is not None
                                 and result["first_declared_value"] is not None
                                 and vehicle["declared_value"] != result["first_declared_value"]):
-                            flash("El valor declarado de la primera consulta no coincide con el guardado en la ficha.", "error")
+                            flash("El valor declarado de la consulta no coincide con el guardado en la ficha.", "error")
                         else:
                             db.execute("""
                                 UPDATE vehicle_sale_checks SET

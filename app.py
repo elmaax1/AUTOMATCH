@@ -1010,8 +1010,24 @@ def publish():
     if not session.get("user_id"):
         return redirect(url_for("register", next=url_for("publish")))
 
+    user_context = current_user()
+    is_admin = bool(user_context and user_context["role"] == "admin")
+
     if request.method == "POST":
         verify_form_csrf()
+        estimator_data = None
+        if is_admin:
+            pasted_estimator = request.form.get("estimator_results", "").strip()
+            if pasted_estimator:
+                if len(pasted_estimator) > 200000:
+                    flash("El texto del estimador es demasiado largo.", "error")
+                    return redirect(url_for("publish"))
+                try:
+                    estimator_data = parse_dnrpa_pasted_results(pasted_estimator)
+                except ValueError as error:
+                    flash(str(error), "error")
+                    return redirect(url_for("publish"))
+
         plate = normalize_vehicle_plate(request.form.get("plate", ""))
         try:
             owner_payout = parse_optional_amount(request.form.get("owner_payout"))
@@ -1026,6 +1042,34 @@ def publish():
         category_field = request.form.get("category", "").strip()
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
+
+        if estimator_data:
+            brand_field = estimator_data["brand"]
+            model_field = estimator_data["model"]
+            year_field = estimator_data["year_origin"]
+            province_from_estimator = estimator_data["registration_province"]
+            province_match = next(
+                (item for item in PROVINCES
+                 if _normalized_text(item) == _normalized_text(province_from_estimator)),
+                None
+            )
+            if not province_match:
+                flash("La provincia del estimador no coincide con las provincias disponibles.", "error")
+                return redirect(url_for("publish"))
+            province = province_match
+            vehicle_type = _normalized_text(estimator_data["type"])
+            if "moto" in vehicle_type:
+                category_field = "Moto"
+            elif "camioneta" in vehicle_type or "pick up" in vehicle_type or "pickup" in vehicle_type:
+                category_field = "Camioneta"
+            elif "furgon" in vehicle_type or "utilitario" in vehicle_type:
+                category_field = "Utilitario"
+            elif "camion" in vehicle_type:
+                category_field = "Camión"
+            elif "auto" in vehicle_type or "sedan" in vehicle_type or "hatch" in vehicle_type:
+                category_field = "Auto"
+            else:
+                category_field = "Otro"
 
         if not plate:
             flash("Ingresá una patente válida de entre 5 y 8 letras o números.", "error")
@@ -1156,7 +1200,8 @@ def publish():
     return render_template(
         "publish.html",
         csrf_token=get_form_csrf_token(),
-        provinces=PROVINCES
+        provinces=PROVINCES,
+        is_admin=is_admin
     )
 
 

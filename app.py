@@ -1310,6 +1310,24 @@ def vehicle_edit(vehicle_id):
                 1 if request.form.get("accepts_trade") == "on" else 0
             )
 
+            # Los datos internos del titular solo pueden modificarse desde una sesión admin.
+            if user["role"] == "admin":
+                try:
+                    owner_payout = parse_optional_amount(
+                        request.form.get("owner_payout")
+                    )
+                except InvalidOperation:
+                    flash("El valor a pagar al titular no es válido.", "error")
+                    return redirect(url_for("vehicle_edit", vehicle_id=vehicle_id))
+                owner_name = request.form.get("owner_name", "").strip() or None
+                owner_phone = request.form.get("owner_phone", "").strip() or None
+                owner_dni = request.form.get("owner_dni", "").strip() or None
+            else:
+                owner_payout = vehicle["owner_payout"]
+                owner_name = vehicle["owner_name"]
+                owner_phone = vehicle["owner_phone"]
+                owner_dni = vehicle["owner_dni"]
+
             try:
                 with get_db() as db:
                     if selected_cover_id is not None:
@@ -1334,6 +1352,10 @@ def vehicle_edit(vehicle_id):
                             year = %s,
                             kilometers = %s,
                             price = %s,
+                            owner_payout = %s,
+                            owner_name = %s,
+                            owner_phone = %s,
+                            owner_dni = %s,
                             province = %s,
                             location = %s,
                             neighborhood = %s,
@@ -1351,6 +1373,10 @@ def vehicle_edit(vehicle_id):
                         year,
                         kilometers,
                         price,
+                        owner_payout,
+                        owner_name,
+                        owner_phone,
+                        owner_dni,
                         province or vehicle["province"],
                         location,
                         neighborhood,
@@ -1495,7 +1521,8 @@ def vehicle_edit(vehicle_id):
         vehicle=vehicle,
         photos=photos,
         csrf_token=get_form_csrf_token(),
-        provinces=PROVINCES
+        provinces=PROVINCES,
+        is_admin=(user["role"] == "admin")
     )
 
 @app.route("/uploads/<path:filename>")

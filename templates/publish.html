@@ -7,9 +7,49 @@
   <p class="muted">Completá los datos para que los compradores puedan encontrarlo.</p>
   <form method="post" enctype="multipart/form-data" class="form-card">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <label class="full">Patente *<input name="plate" required maxlength="10" placeholder="Ej. AB123CD" autocomplete="off"></label>
+    {% if is_admin %}
+    <section class="form-card full" style="margin-bottom:24px; border:1px solid var(--border, #d8dee8);">
+      <h2>Datos del estimador DNRPA (solo administración)</h2>
+      <p class="muted">Pegá el resultado completo de una sola consulta. Al extraer, se completarán automáticamente los datos del vehículo y se guardarán los valores de transferencia al publicar.</p>
+      <label for="estimator-results">Resultado completo del estimador</label>
+      <textarea id="estimator-results" name="estimator_results" rows="10" maxlength="200000" placeholder="Pegá aquí el texto completo del estimador DNRPA…"></textarea>
+      <button class="button secondary" id="extract-estimator" type="button">EXTRAER DATOS DEL ESTIMADOR</button>
+      <p id="estimator-feedback" class="tiny" aria-live="polite"></p>
+    </section>
+    {% endif %}
+
+    <div class="form-grid">
+      <label>Tipo de vehículo *
+        <select name="category" id="vehicle-category" required>
+          <option value="">Elegir</option>
+          {% for item in ["Auto", "Moto", "Camioneta", "Utilitario", "Camión", "Otro"] %}
+          <option value="{{ item }}">{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Marca *<input name="brand" id="vehicle-brand" required placeholder="Ej. Toyota"></label>
+      <label>Modelo *<input name="model" id="vehicle-model" required placeholder="Ej. Corolla"></label>
+      <label>Año *<input name="year" id="vehicle-year" type="number" min="1900" max="2100" required></label>
+      <label>Kilómetros (opcional)<input name="kilometers" type="number" min="0" placeholder="Ej. 85000"></label>
+      <label>Provincia *
+        <select name="province" required>
+          <option value="">Seleccioná la provincia</option>
+          {% for item in provinces %}
+          <option value="{{ item }}">{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="full">Localidad o barrio
+        <input name="neighborhood" placeholder="Ej. Villa Allende, Nueva Córdoba, Centro">
+      </label>
+      <label class="full">Descripción<textarea name="description" rows="4" placeholder="Estado, equipamiento, detalles..."></textarea></label>
+    </div>
+
     <section class="full" style="margin-bottom:24px;">
-      <h2>1. Fotos de tu vehiculo</h2>
-      <p class="muted">Primero subi las fotos de tu vehiculo. Podes sacar una foto ahora o elegir varias de tu galeria.</p>
+      <h2>Fotos del vehículo</h2>
+      <p class="muted">Podés sacar una foto ahora o elegir varias de tu galería.</p>
       <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:15px;">
         <label class="form-card">
           <strong>Abrir camara</strong>
@@ -28,49 +68,14 @@
         <div id="photo-list" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:12px;"></div>
       </div>
     </section>
-    {% if is_admin %}
-    <section class="form-card full" style="margin-bottom:24px; border:1px solid var(--border, #d8dee8);">
-      <h2>Datos del estimador DNRPA (solo administración)</h2>
-      <p class="muted">Pegá el resultado completo de una sola consulta. Al extraer, se completarán automáticamente los datos del vehículo y se guardarán los valores de transferencia al publicar.</p>
-      <label for="estimator-results">Resultado completo del estimador</label>
-      <textarea id="estimator-results" name="estimator_results" rows="10" maxlength="200000" placeholder="Pegá aquí el texto completo del estimador DNRPA…"></textarea>
-      <button class="button secondary" id="extract-estimator" type="button">EXTRAER DATOS DEL ESTIMADOR</button>
-      <p id="estimator-feedback" class="tiny" aria-live="polite"></p>
-    </section>
-    {% endif %}
+
     <div class="form-grid">
-      <label>Patente *<input name="plate" required maxlength="10" placeholder="Ej. AB123CD" autocomplete="off"></label>
       <label>Valor a pagar al titular ($) *<input name="owner_payout" type="number" min="0.01" step="0.01" required placeholder="Ej. 5000000"></label>
       <label>Valor de venta ($) *<input name="price" type="number" min="1" step="0.01" required placeholder="Ej. 6500000"></label>
       <p class="tiny full">La patente, el valor a pagar al titular y los datos del titular son internos; no aparecen en la publicación pública.</p>
       <label>Nombre y apellido del titular (opcional)<input name="owner_name" maxlength="160" placeholder="Nombre completo"></label>
       <label>Celular del titular (opcional)<input name="owner_phone" type="tel" maxlength="40" placeholder="Ej. 351 555 1234"></label>
       <label>DNI del titular (opcional)<input name="owner_dni" maxlength="30" inputmode="numeric" placeholder="Número de documento"></label>
-
-      <label>Tipo de vehículo *
-        <select name="category" id="vehicle-category" required>
-          <option value="">Elegir</option>
-          {% for item in ["Auto", "Moto", "Camioneta", "Utilitario", "Camión", "Otro"] %}
-          <option value="{{ item }}">{{ item }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Marca *<input name="brand" id="vehicle-brand" required placeholder="Ej. Toyota"></label>
-      <label>Modelo *<input name="model" id="vehicle-model" required placeholder="Ej. Corolla"></label>
-      <label>Año *<input name="year" id="vehicle-year" type="number" min="1900" max="2100" required></label>
-      <label>Kilómetros<input name="kilometers" type="number" min="0" placeholder="Ej. 85000"></label>
-      <label class="full">Provincia *
-        <select name="province" required>
-          <option value="">Selecciona tu provincia</option>
-          {% for item in provinces %}
-          <option value="{{ item }}">{{ item }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="full">Localidad o barrio
-        <input name="neighborhood" placeholder="Ej. Villa Allende, Nueva Cordoba, Centro">
-      </label>
-      <label class="full">Descripción<textarea name="description" rows="4" placeholder="Estado, equipamiento, detalles..."></textarea></label>
     </div>
 
     <label class="check"><input type="checkbox" name="accepts_trade"> Acepto permutas</label>

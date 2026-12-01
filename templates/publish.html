@@ -141,33 +141,33 @@ document.addEventListener("DOMContentLoaded", function () {
   const textarea = document.getElementById("estimator-results");
   const feedback = document.getElementById("estimator-feedback");
   const normalize = value => (value || "").replace(/[*_`]/g, "")
-    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-    .trim().toLowerCase().replace(/\\s+/g, " ");
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .trim().toLowerCase().replace(/\s+/g, " ");
   function readField(source, label) {
-    const lines = source.split(/\\r?\\n/);
+    const lines = source.split(/\r?\n/);
     const wanted = normalize(label);
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim().replace(/^\\|+|\\|+$/g, "");
-      const cells = line.split(/\\s*\\|\\s*|\\t+/).map(v => v.trim());
+      const line = lines[i].trim().replace(/^\|+|\|+$/g, "");
+      const cells = line.split(/\s*\|\s*|\t+/).map(v => v.trim());
       for (let j = 0; j < cells.length; j++) {
         if (normalize(cells[j]).replace(/:$/, "") !== wanted) continue;
         const inline = cells.slice(j + 1).find(v => v && !/^[-:]+$/.test(v));
         if (inline) return inline.replace(/^[: ]+/, "").trim();
         for (let k = i + 1; k < Math.min(lines.length, i + 4); k++) {
-          const next = lines[k].trim().replace(/^\\|+|\\|+$/g, "");
-          if (next && !/^[-:| ]+$/.test(next)) return next.replace(/^\\*+|\\*+$/g, "").trim();
+          const next = lines[k].trim().replace(/^\|+|\|+$/g, "");
+          if (next && !/^[-:| ]+$/.test(next)) return next.replace(/^\*+|\*+$/g, "").trim();
         }
       }
       if (normalize(line).startsWith(wanted + " ")) {
-        return line.slice(label.length).replace(/^\\s*:?\\s*/, "").trim();
+        return line.slice(label.length).replace(/^\s*:?\s*/, "").trim();
       }
     }
     return "";
   }
   function amount(value) {
-    const match = (value || "").match(/-?\\s*\\$?\\s*\\d[\\d.]*(?:,\\d{2})?/);
+    const match = (value || "").match(/-?\s*\$?\s*\d[\d.]*(?:,\d{2})?/);
     if (!match) return "";
-    const number = Number(match[0].replace(/[$\\s]/g, "").replace(/\\./g, "").replace(",", "."));
+    const number = Number(match[0].replace(/[$\s]/g, "").replace(/\./g, "").replace(",", "."));
     return Number.isFinite(number) ? number : "";
   }
   button.addEventListener("click", function () {
@@ -176,12 +176,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const brand = readField(source, "Marca");
     const model = readField(source, "Modelo");
     const type = readField(source, "Tipo");
-    const yearMatch = readField(source, "Año / Origen").match(/\\b(?:19|20)\\d{2}\\b/);
+    const yearMatch = readField(source, "Año / Origen").match(/\b(?:19|20)\d{2}\b/);
     const tableValue = amount(readField(source, "Valor Tabla"));
     const declaredValue = amount(readField(source, "Valor Declarado"));
     const budgetStart = source.search(/presupuesto/i);
     const totals = budgetStart >= 0
-      ? source.slice(budgetStart).match(/-?\\s*\\$\\s*\\d[\\d.]*,\\d{2}/g) || []
+      ? source.slice(budgetStart).match(/-?\s*\$\s*\d[\d.]*,\d{2}/g) || []
       : [];
     const transferCost = totals.length ? amount(totals[totals.length - 1]) : "";
     const provinceSelect = document.querySelector('select[name="province"]');

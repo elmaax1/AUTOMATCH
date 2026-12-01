@@ -36,15 +36,7 @@
       <label>Nombre y apellido del titular (opcional)<input name="owner_name" maxlength="160" placeholder="Nombre completo"></label>
       <label>Celular del titular (opcional)<input name="owner_phone" type="tel" maxlength="40" placeholder="Ej. 351 555 1234"></label>
       <label>DNI del titular (opcional)<input name="owner_dni" maxlength="30" inputmode="numeric" placeholder="Número de documento"></label>
-      <section class="form-card full" style="margin: 8px 0;">
-        <h2>Datos del estimador de costos</h2>
-        <p class="tiny">Pegá el resultado completo de DNRPA. Podés pegar el cálculo final o los dos cálculos (el inicial y el que usa el valor de tabla). Al extraerlo, se completan marca, modelo, tipo y año; también se guardan el valor de tabla y el costo de transferencia.</p>
-        <label for="estimator-results">Resultado del estimador</label>
-        <textarea id="estimator-results" name="estimator_results" rows="9" maxlength="200000" placeholder="Pegá aquí el resultado completo del estimador…"></textarea>
-        <button class="button secondary" id="extract-estimator" type="button">Extraer datos del estimador</button>
-        <p class="tiny" id="estimator-feedback" aria-live="polite"></p>
-        <div id="estimator-summary" class="tiny" hidden></div>
-      </section>
+
       <label>Tipo de vehículo *
         <select name="category" id="vehicle-category" required>
           <option value="">Elegir</option>
@@ -82,72 +74,6 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  const estimatorText = document.getElementById("estimator-results");
-  const extractButton = document.getElementById("extract-estimator");
-  const feedback = document.getElementById("estimator-feedback");
-  const summary = document.getElementById("estimator-summary");
-
-  function normalize(value) {
-    return (value || "").replace(/[*_`]/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-  }
-
-  function fieldFromText(text, label) {
-    const wanted = normalize(label);
-    for (const line of text.split(/\r?\n/)) {
-      const cells = line.trim().replace(/^\|+|\|+$/g, "").split(/\s*\|\s*|\t+/).map(cell => cell.trim());
-      for (let index = 0; index < cells.length; index++) {
-        if (normalize(cells[index]).replace(/:$/, "") === wanted) {
-          const next = cells.slice(index + 1).find(cell => cell && !/^[-:]+$/.test(cell));
-          if (next) return next;
-        }
-      }
-    }
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
-    const match = text.match(new RegExp(escaped + "\\s*:?\\s*([^|\\t\\r\\n]+)", "i"));
-    return match ? match[1].trim() : "";
-  }
-
-  function amountFromText(value) {
-    const match = (value || "").match(/-?\s*\$?\s*\d[\d.]*,?\d*/);
-    if (!match) return "";
-    const normalizedAmount = match[0].replace(/[$\s]/g, "").replace(/\./g, "").replace(",", ".");
-    return Number(normalizedAmount) || "";
-  }
-
-  extractButton.addEventListener("click", function () {
-    const text = estimatorText.value;
-    const brand = fieldFromText(text, "Marca");
-    const model = fieldFromText(text, "Modelo");
-    const type = fieldFromText(text, "Tipo");
-    const yearOrigin = fieldFromText(text, "Año / Origen");
-    const tableValue = amountFromText(fieldFromText(text, "Valor Tabla"));
-    const year = yearOrigin.match(/\b(?:19|20)\d{2}\b/);
-    if (!brand || !model || !type || !year || !tableValue || !/Resumen\s+de\s+la\s+Solicitud/i.test(text)) {
-      feedback.textContent = "No pude leer los datos. Pegá el resultado completo, incluyendo el Resumen de la Solicitud y el Valor Tabla.";
-      summary.hidden = true;
-      return;
-    }
-    document.getElementById("vehicle-brand").value = brand;
-    document.getElementById("vehicle-model").value = model;
-    document.getElementById("vehicle-year").value = year[0];
-    const normalizedType = normalize(type);
-    let category = "Otro";
-    if (normalizedType.includes("motocicleta") || normalizedType.includes("moto")) category = "Moto";
-    else if (normalizedType.includes("camioneta") || normalizedType.includes("pick up") || normalizedType.includes("pickup")) category = "Camioneta";
-    else if (normalizedType.includes("utilitario")) category = "Utilitario";
-    else if (normalizedType.includes("camion")) category = "Camión";
-    else if (normalizedType.includes("automovil") || normalizedType.includes("auto")) category = "Auto";
-    document.getElementById("vehicle-category").value = category;
-
-    const budgetAt = normalize(text).lastIndexOf("presupuesto");
-    const budgetText = budgetAt >= 0 ? text.slice(budgetAt) : text;
-    const totals = [...budgetText.matchAll(/-?\s*\$\s*\d[\d.]*,\d{2}/g)];
-    const transferCost = totals.length ? amountFromText(totals[totals.length - 1][0]) : "";
-    feedback.textContent = "Datos extraídos. Revisalos y completá el valor a pagar al titular y el valor de venta.";
-    summary.hidden = false;
-    summary.textContent = `Valor de tabla: $${tableValue.toLocaleString("es-AR")} · Costo de transferencia: ${transferCost ? "$" + transferCost.toLocaleString("es-AR") : "no detectado"} · Año / origen: ${yearOrigin}`;
-  });
-
   const inputs = document.querySelectorAll('input[name="photos"]');
   const preview = document.getElementById("photo-preview");
   const list = document.getElementById("photo-list");

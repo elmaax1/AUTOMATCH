@@ -1020,41 +1020,10 @@ def publish():
         owner_name = request.form.get("owner_name", "").strip() or None
         owner_phone = request.form.get("owner_phone", "").strip() or None
         owner_dni = request.form.get("owner_dni", "").strip() or None
-        estimator_text = request.form.get("estimator_results", "").strip()
-        estimator_data = None
-        if estimator_text:
-            try:
-                estimator_data = parse_dnrpa_pasted_results(estimator_text)
-            except ValueError as error:
-                flash(str(error), "error")
-                return redirect(url_for("publish"))
-            brand_from_result = estimator_data["brand"].strip()
-            model_from_result = estimator_data["model"].strip()
-            year_match = re.search(r"\b(?:19|20)\d{2}\b", estimator_data["year_origin"])
-            if not year_match:
-                flash("No pude identificar el año en el resultado del estimador.", "error")
-                return redirect(url_for("publish"))
-            brand_field = brand_from_result
-            model_field = model_from_result
-            year_field = year_match.group(0)
-            normalized_type = _normalized_text(estimator_data["type"])
-            if "motocicleta" in normalized_type or "moto" in normalized_type:
-                category_field = "Moto"
-            elif "camioneta" in normalized_type or "pick up" in normalized_type or "pickup" in normalized_type:
-                category_field = "Camioneta"
-            elif "utilitario" in normalized_type:
-                category_field = "Utilitario"
-            elif "camion" in normalized_type:
-                category_field = "Camión"
-            elif "automovil" in normalized_type or "auto" in normalized_type:
-                category_field = "Auto"
-            else:
-                category_field = "Otro"
-        else:
-            brand_field = request.form.get("brand", "").strip()
-            model_field = request.form.get("model", "").strip()
-            year_field = request.form.get("year", "").strip()
-            category_field = request.form.get("category", "").strip()
+        brand_field = request.form.get("brand", "").strip()
+        model_field = request.form.get("model", "").strip()
+        year_field = request.form.get("year", "").strip()
+        category_field = request.form.get("category", "").strip()
         province = request.form.get("province", "").strip()
         neighborhood = request.form.get("neighborhood", "").strip()
 

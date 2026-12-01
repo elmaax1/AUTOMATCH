@@ -30,17 +30,17 @@
           <span>Foto de portada vinculada: {{ item.linked_brand }} {{ item.linked_model }}</span>
         </div>
         {% endif %}
-        <form method="post" class="dnrpa-paste-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="action" value="save_dnrpa_text">
-          <input type="hidden" name="check_id" value="{{ item.id }}">
-          <label for="dnrpa-results-{{ item.id }}">Pegar los resultados completos de DNRPA</label>
-          <p class="tiny">Pegá una sola vez el resultado completo de la consulta del estimador DNRPA. AUTOMATCH extraerá provincia de radicación, marca, modelo, tipo, año, valor declarado, valor de tabla y costo total final del presupuesto. El texto pegado no se conserva.</p>
-          <textarea id="dnrpa-results-{{ item.id }}" name="dnrpa_results" rows="12" maxlength="200000" required placeholder="Pegá aquí el resultado completo de una sola consulta DNRPA…"></textarea>
-          <button class="button" type="submit">Extraer y guardar los datos</button>
-        </form>
+
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="update"><input type="hidden" name="check_id" value="{{ item.id }}">
+          <section class="form-card full dnrpa-paste-panel" style="margin: 8px 0;">
+            <h3>Extracción automática del estimador DNRPA</h3>
+            <p class="tiny">Herramienta exclusiva de administración. Pegá una sola vez el resultado completo de una consulta. El botón completará los campos de esta ficha; revisalos y después tocá «Guardar chequeo».</p>
+            <label for="dnrpa-results-{{ item.id }}">Resultado completo del estimador</label>
+            <textarea id="dnrpa-results-{{ item.id }}" class="dnrpa-results" rows="12" maxlength="200000" placeholder="Pegá aquí el resultado completo de una sola consulta DNRPA…"></textarea>
+            <button class="button secondary dnrpa-extract" type="button">EXTRAER DATOS DEL ESTIMADOR</button>
+            <p class="tiny dnrpa-feedback" aria-live="polite"></p>
+          </section>
           <label class="jurisdiction-edit">Publicación vinculada / foto de portada
             <select name="linked_vehicle_id">
               <option value="">Sin publicación vinculada</option>
@@ -49,20 +49,20 @@
               {% endfor %}
             </select>
           </label>
-          <label class="jurisdiction-edit">Provincia de radicación<select name="registration_province"><option value="">Seleccioná una provincia</option>{% for province in provinces %}<option value="{{ province }}" {% if item.registration_province == province %}selected{% endif %}>{{ province }}</option>{% endfor %}</select></label>
+          <label class="jurisdiction-edit">Provincia de radicación<select name="registration_province" class="dnrpa-province"><option value="">Seleccioná una provincia</option>{% for province in provinces %}<option value="{{ province }}" {% if item.registration_province == province %}selected{% endif %}>{{ province }}</option>{% endfor %}</select></label>
           <label class="jurisdiction-edit">Provincia / municipio de radicación<input name="jurisdiction" maxlength="120" value="{{ item.jurisdiction }}" placeholder="Ej.: Córdoba, Villa Carlos Paz"></label>
           <section class="transfer-result">
             <h3>Resultado del estimador de transferencia</h3>
             <p><strong>Patente:</strong> {{ item.plate }}</p>
             <p class="tiny">Registrá aquí los datos del resultado final de DNRPA, con los valores extraídos de la única consulta pegada.</p>
             <div class="sale-check-grid">
-              <label>Marca<input name="result_brand" maxlength="80" value="{{ item.result_brand }}"></label>
-              <label>Modelo<input name="result_model" maxlength="120" value="{{ item.result_model }}"></label>
-              <label>Tipo<input name="result_type" maxlength="80" value="{{ item.result_type }}"></label>
-              <label>Año / origen<input name="result_year_origin" maxlength="80" value="{{ item.result_year_origin }}" placeholder="Ej.: 2017 / NACIONAL"></label>
-              <label>Valor de tabla<input name="table_value" type="number" min="0" step="0.01" value="{{ item.table_value or '' }}"></label>
-              <label>Valor declarado<input name="final_declared_value" type="number" min="0" step="0.01" value="{{ item.final_declared_value or '' }}"></label>
-              <label>Costo final de transferencia en el Registro<input name="transfer_cost" type="number" min="0" step="0.01" value="{{ item.transfer_cost or '' }}"></label>
+              <label>Marca<input name="result_brand" class="dnrpa-brand" maxlength="80" value="{{ item.result_brand }}"></label>
+              <label>Modelo<input name="result_model" class="dnrpa-model" maxlength="120" value="{{ item.result_model }}"></label>
+              <label>Tipo<input name="result_type" class="dnrpa-type" maxlength="80" value="{{ item.result_type }}"></label>
+              <label>Año / origen<input name="result_year_origin" class="dnrpa-year" maxlength="80" value="{{ item.result_year_origin }}" placeholder="Ej.: 2017 / NACIONAL"></label>
+              <label>Valor de tabla<input name="table_value" class="dnrpa-table" type="number" min="0" step="0.01" value="{{ item.table_value or '' }}"></label>
+              <label>Valor declarado<input name="final_declared_value" class="dnrpa-declared" type="number" min="0" step="0.01" value="{{ item.final_declared_value or '' }}"></label>
+              <label>Costo final de transferencia en el Registro<input name="transfer_cost" class="dnrpa-cost" type="number" min="0" step="0.01" value="{{ item.transfer_cost or '' }}"></label>
             </div>
             {% if item.result_brand or item.table_value or item.transfer_cost %}
             <div class="transfer-summary">
@@ -111,4 +111,71 @@
   {% endif %}
   <p class="tiny sale-check-note">La consulta y el CAPTCHA se completan en el sitio oficial de DNRPA. Al pegar aquí una consulta completa, AUTOMATCH extrae y guarda solamente los datos seleccionados.</p>
 </section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  function norm(v) {
+    return (v || "").replace(/[*_`]/g, "").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+  function field(text, label) {
+    const lines = text.split(/\r?\n/), wanted = norm(label);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim().replace(/^\|+|\|+$/g, "");
+      const cells = line.split(/\s*\|\s*|\t+/).map(v => v.trim());
+      for (let j = 0; j < cells.length; j++) {
+        if (norm(cells[j]).replace(/:$/, "") === wanted) {
+          const inline = cells.slice(j + 1).find(v => v && !/^[-:]+$/.test(v));
+          if (inline) return inline.replace(/^[: ]+/, "").trim();
+          for (let k = i + 1; k < Math.min(lines.length, i + 4); k++) {
+            const next = lines[k].trim().replace(/^\|+|\|+$/g, "");
+            if (next && !/^[-:| ]+$/.test(next)) return next.replace(/^\*+|\*+$/g, "").trim();
+          }
+        }
+      }
+      const nline = norm(line);
+      if (nline.startsWith(wanted + " ")) {
+        return line.slice(label.length).replace(/^\s*:?\s*/, "").trim();
+      }
+    }
+    return "";
+  }
+  function money(value) {
+    const m = (value || "").match(/-?\s*\$?\s*\d[\d.]*(?:,\d{2})?/);
+    if (!m) return "";
+    const n = Number(m[0].replace(/[$\s]/g, "").replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : "";
+  }
+  document.querySelectorAll(".dnrpa-paste-panel").forEach(panel => {
+    panel.querySelector(".dnrpa-extract").addEventListener("click", function () {
+      const text = panel.querySelector(".dnrpa-results").value || "";
+      const feedback = panel.querySelector(".dnrpa-feedback");
+      const province = field(text, "Provincia Radicación");
+      const brand = field(text, "Marca"), model = field(text, "Modelo");
+      const type = field(text, "Tipo"), year = field(text, "Año / Origen").match(/\b(?:19|20)\d{2}\b/);
+      const table = money(field(text, "Valor Tabla"));
+      const declared = money(field(text, "Valor Declarado"));
+      const at = text.search(/presupuesto/i), budget = at >= 0 ? text.slice(at) : "";
+      const totals = budget.match(/-?\s*\$\s*\d[\d.]*,\d{2}/g) || [];
+      const cost = totals.length ? money(totals[totals.length - 1]) : "";
+      const form = panel.closest("form"), select = form.querySelector(".dnrpa-province");
+      const option = Array.from(select.options).find(o => o.value && norm(o.value) === norm(province));
+      if (!province || !option || !brand || !model || !type || !year || table === "" || cost === "") {
+        feedback.textContent = "No pude identificar todos los datos obligatorios. Verificá que pegaste una consulta completa con provincia, marca, modelo, tipo, año, valor de tabla y presupuesto.";
+        return;
+      }
+      select.value = option.value;
+      form.querySelector(".dnrpa-brand").value = brand;
+      form.querySelector(".dnrpa-model").value = model;
+      form.querySelector(".dnrpa-type").value = type;
+      form.querySelector(".dnrpa-year").value = year[0];
+      form.querySelector(".dnrpa-table").value = table;
+      form.querySelector(".dnrpa-declared").value = declared === "" ? "" : declared;
+      form.querySelector(".dnrpa-cost").value = cost;
+      feedback.textContent = "Datos extraídos y cargados en la ficha. Revisalos y tocá «Guardar chequeo» para conservarlos.";
+    });
+  });
+});
+</script>
+
 {% endblock %}

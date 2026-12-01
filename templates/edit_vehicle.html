@@ -12,6 +12,10 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     <div class="form-grid">
+      <label>Patente
+        <input name="plate" maxlength="8" value="{{ vehicle.plate or '' }}" placeholder="Ej. AB123CD" autocomplete="off">
+      </label>
+
       <label>Tipo de vehículo *
         <select name="category" required>
           {% for item in ["Auto", "Moto", "Camioneta", "Utilitario", "Camión", "Otro"] %}

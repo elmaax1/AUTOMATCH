@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ property.title }} | AUTOMATCHCBA{% endblock %}
+{% block og_title %}{{ property.title }} | AUTOMATCHCBA{% endblock %}
+{% block og_description %}{{ property.property_type }} en {{ property.locality }}, {{ property.province }}. {{ property.description|striptags|truncate(180) }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('property_catalog') }}">← Volver a inmuebles</a>
+<div class="detail-layout property-detail-layout">
+  <section>
+    {% if photos %}
+    <div class="gallery property-gallery">
+      {% for photo in photos %}
+      <a class="gallery-photo-link" href="{{ url_for('uploaded_file', filename=photo.filename) }}" target="_blank" rel="noopener" aria-label="Ampliar fotografía {{ loop.index }}">
+        <img src="{{ url_for('uploaded_file', filename=photo.filename) }}" alt="Fotografía {{ loop.index }} de {{ property.title }}">
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="property-placeholder">
+      <img src="{{ url_for('static', filename='inmueble-ilustrativo.svg') }}" alt="Imagen ilustrativa, no es una fotografía real">
+      <p>{% if property.is_seed_listing %}Fotografías próximamente{% else %}Todavía no hay fotografías para este inmueble{% endif %}</p>
+    </div>
+    {% endif %}
+
+    <section class="property-description-panel">
+      <p class="eyebrow">DESCRIPCIÓN</p>
+      <h2>Sobre este inmueble</h2>
+      <p class="property-long-description">{{ property.description }}</p>
+      {% if property.address_reference %}
+      <h3>Referencia de ubicación</h3>
+      <p>{{ property.address_reference }}</p>
+      {% endif %}
+    </section>
+  </section>
+
+  <section class="detail-info property-detail-info">
+    <p class="eyebrow">{{ property.property_type }} · {{ property.operation }}</p>
+    <h1>{{ property.title }}</h1>
+    <p class="price large">{% if property.currency == "ARS" %}${% else %}US${% endif %}{{ property.price|precio_es }}</p>
+    <p class="property-location">📍 {{ property.province }} · {{ property.locality }}{% if property.neighborhood %} · {{ property.neighborhood }}{% endif %}</p>
+
+    <h2>Características</h2>
+    <dl class="property-facts">
+      {% if property.land_surface %}<div><dt>Superficie del terreno</dt><dd>{{ property.land_surface|precio_es|replace(",00", "") }} m²</dd></div>{% endif %}
+      {% if property.covered_surface %}<div><dt>Superficie cubierta</dt><dd>{{ property.covered_surface|precio_es|replace(",00", "") }} m²</dd></div>{% endif %}
+      {% if property.land_dimensions %}<div><dt>Medidas del terreno</dt><dd>{{ property.land_dimensions }}</dd></div>{% endif %}
+      {% if property.bedrooms is not none %}<div><dt>Dormitorios</dt><dd>{{ property.bedrooms }}</dd></div>{% endif %}
+      {% if property.bathrooms is not none %}<div><dt>Baños</dt><dd>{{ property.bathrooms }}</dd></div>{% endif %}
+      {% if property.rooms is not none %}<div><dt>Ambientes</dt><dd>{{ property.rooms }}</dd></div>{% endif %}
+      {% if property.garage is not none %}<div><dt>Cochera</dt><dd>{{ "Sí" if property.garage else "No" }}</dd></div>{% endif %}
+      {% if property.property_state %}<div><dt>Estado</dt><dd>{{ property.property_state }}</dd></div>{% endif %}
+    </dl>
+
+    <section class="property-detail-section">
+      <h2>Servicios</h2>
+      {% if property.services or property.service_details %}
+        {% if property.services %}<ul>{% for service in property.services %}<li>{{ service }}</li>{% endfor %}</ul>{% endif %}
+        {% if property.service_details %}<p>{{ property.service_details }}</p>{% endif %}
+      {% else %}
+        <p class="muted">El vendedor no informó servicios.</p>
+      {% endif %}
+    </section>
+
+    <section class="property-detail-section">
+      <h2>Documentación</h2>
+      {% if property.documents or property.document_details %}
+        {% if property.documents %}<ul>{% for document in property.documents %}<li>{{ document }}</li>{% endfor %}</ul>{% endif %}
+        {% if property.document_details %}<p>{{ property.document_details }}</p>{% endif %}
+      {% else %}
+        <p class="muted">El vendedor no informó documentación.</p>
+      {% endif %}
+    </section>
+
+    <section class="contact-box">
+      <h2>Contactar al vendedor</h2>
+      {% if property.contact_name or property.contact_phone or property.contact_email %}
+        {% if property.contact_name %}<p>{{ property.contact_name }}</p>{% endif %}
+        {% if property.contact_phone %}<p>Teléfono: {{ property.contact_phone }}</p>{% endif %}
+        {% if whatsapp_phone %}
+        <a class="button" target="_blank" rel="noopener" href="https://wa.me/{{ whatsapp_phone }}">Consultar por WhatsApp</a>
+        {% endif %}
+        {% if property.contact_email %}<p><a class="text-link" href="mailto:{{ property.contact_email }}">Enviar correo</a></p>{% endif %}
+      {% else %}
+        <p class="muted">El vendedor todavía no cargó datos de contacto.</p>
+      {% endif %}
+    </section>
+
+    {% if can_manage %}
+    <div class="property-management">
+      <a class="button" href="{{ url_for('property_edit', property_id=property.id) }}">Editar inmueble</a>
+      <form method="post" action="{{ url_for('property_delete', property_id=property.id) }}" onsubmit="return confirm('¿Seguro que querés eliminar esta publicación? Esta acción no se puede deshacer.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button-danger" type="submit">Eliminar inmueble</button>
+      </form>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

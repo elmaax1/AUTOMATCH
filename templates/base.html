@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#173b70">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AUTOMATCHCBA">
-  <meta property="og:title" content="{% block og_title %}AUTOMATCHCBA | Encontrá tu próximo vehículo{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}Encontrá y publicá vehículos en AUTOMATCHCBA. Tu próximo vehículo puede estar acá.{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}AUTOMATCHCBA | Vehículos e inmuebles{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Encontrá y publicá vehículos e inmuebles en AUTOMATCHCBA.{% endblock %}">
   <meta property="og:url" content="{% block og_url %}{{ url_for('index', _external=True, _scheme='https') }}{% endblock %}">
   <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='icono-automatchcba-preview.jpg', _external=True, _scheme='https') }}{% endblock %}">
   <meta name="twitter:card" content="{% block twitter_card %}summary{% endblock %}">
-  <meta name="twitter:title" content="{% block twitter_title %}AUTOMATCHCBA | Encontrá tu próximo vehículo{% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}Encontrá y publicá vehículos en AUTOMATCHCBA.{% endblock %}">
+  <meta name="twitter:title" content="{% block twitter_title %}AUTOMATCHCBA | Vehículos e inmuebles{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}Encontrá y publicá vehículos e inmuebles en AUTOMATCHCBA.{% endblock %}">
   <meta name="twitter:image" content="{% block twitter_image %}{{ url_for('static', filename='icono-automatchcba-preview.jpg', _external=True, _scheme='https') }}{% endblock %}">
   <title>{% block title %}AUTOMATCHCBA{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='icono-automatchcba.png') }}">
@@ -26,13 +26,29 @@
   </a>
   <nav>
     <a href="{{ url_for('index') }}">Inicio</a>
-    <a href="{{ url_for('index') }}">Vehículos</a>
+    <a class="nav-category" href="{{ url_for('index') }}">
+      <svg viewBox="0 0 40 30" aria-hidden="true" focusable="false">
+        <path d="M5 18.5 8 11a3 3 0 0 1 2.8-1.9h16.4A3 3 0 0 1 30 11l3 7.5v6H5z" fill="currentColor" opacity=".14"/>
+        <path d="M5 18.5 8 11a3 3 0 0 1 2.8-1.9h16.4A3 3 0 0 1 30 11l3 7.5v6H5zM5 18.5h28M9 14h22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/>
+        <circle cx="11" cy="24" r="2.5" fill="white" stroke="currentColor" stroke-width="2"/>
+        <circle cx="27" cy="24" r="2.5" fill="white" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      <span>Vehículos</span>
+    </a>
+    <a class="nav-category" href="{{ url_for('property_catalog') }}">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="m3 14 13-10 13 10v14H3z" fill="currentColor" opacity=".14"/>
+        <path d="m3 14 13-10 13 10M6 12v16h20V12M13 28V18h6v10M10 15h2m8 0h2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/>
+      </svg>
+      <span>Inmuebles</span>
+    </a>
     {% if usuario_actual %}
       <a href="{{ url_for('favorites') }}">Mis favoritos</a>
       {% if usuario_actual.role == 'admin' %}
         <a href="{{ url_for('admin_dashboard') }}">Administración</a>
       {% endif %}
       <a class="nav-cta" href="{{ url_for('publish') }}">Publicar vehículo</a>
+      <a class="nav-cta nav-cta-property" href="{{ url_for('property_publish') }}">Publicar inmueble</a>
       <span class="nav-user">Hola, {{ usuario_actual.name }}</span>
       <form method="post" action="{{ url_for('logout') }}" style="display: inline; margin: 0;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -41,6 +57,7 @@
     {% else %}
       <a href="{{ url_for('login') }}">Ingresar</a>
       <a class="nav-cta" href="{{ url_for('publish') }}">Publicar vehículo</a>
+      <a class="nav-cta nav-cta-property" href="{{ url_for('property_publish') }}">Publicar inmueble</a>
     {% endif %}
   </nav>
 </header>
@@ -54,6 +71,6 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
-  <footer>AUTOMATCHCBA · Encontrá tu próximo vehículo</footer>
+  <footer>AUTOMATCHCBA · Vehículos e inmuebles</footer>
 </body>
 </html>

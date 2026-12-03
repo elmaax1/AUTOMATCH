@@ -17,50 +17,8 @@
     <div>
       <p class="eyebrow">CATÁLOGO DE PROPIEDADES</p>
       <h2>Inmuebles publicados</h2>
-      <p class="muted">Buscá por ubicación, operación y características.</p>
     </div>
-    <span class="results-count">{{ properties|length }} resultado(s)</span>
   </div>
-
-  <form method="get" action="{{ url_for('property_catalog') }}" class="property-filters">
-    <label>Provincia
-      <select name="province">
-        <option value="">Todas las provincias</option>
-        {% for item in provinces %}
-        <option value="{{ item }}" {% if selected_province == item %}selected{% endif %}>{{ item }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Localidad
-      <input name="locality" value="{{ selected_locality }}" maxlength="120" placeholder="Ej. Anisacate">
-    </label>
-    <label>Tipo de propiedad
-      <select name="property_type">
-        <option value="">Todos los tipos</option>
-        {% for item in property_types %}
-        <option value="{{ item }}" {% if selected_property_type == item %}selected{% endif %}>{{ item }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Operación
-      <select name="operation">
-        <option value="">Venta o alquiler</option>
-        {% for item in operations %}
-        <option value="{{ item }}" {% if selected_operation == item %}selected{% endif %}>{{ item }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Precio mínimo
-      <input name="minimum_price" type="number" min="0" step="0.01" value="{{ minimum_price }}" placeholder="Desde">
-    </label>
-    <label>Precio máximo
-      <input name="maximum_price" type="number" min="0" step="0.01" value="{{ maximum_price }}" placeholder="Hasta">
-    </label>
-    <label>Dormitorios
-      <input name="bedrooms" type="number" min="0" max="99" step="1" value="{{ selected_bedrooms }}" placeholder="Cualquiera">
-    </label>
-    <button class="button" type="submit">Buscar inmuebles</button>
-  </form>
 
   {% if properties %}
   <div class="grid property-grid">
@@ -99,5 +57,52 @@
     <a class="button" href="{{ url_for('property_publish') }}">Publicar inmueble</a>
   </div>
   {% endif %}
+
+  <div class="property-search-bottom">
+    <div class="section-heading">
+      <p class="muted">Buscá por ubicación, operación y características.</p>
+      <span class="results-count">{{ properties|length }} resultado(s)</span>
+    </div>
+
+    <form method="get" action="{{ url_for('property_catalog') }}" class="property-filters">
+      <label>Provincia
+        <select name="province">
+          <option value="">Todas las provincias</option>
+          {% for item in provinces %}
+          <option value="{{ item }}" {% if selected_province == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Localidad
+        <input name="locality" value="{{ selected_locality }}" maxlength="120" placeholder="Ej. Anisacate">
+      </label>
+      <label>Tipo de propiedad
+        <select name="property_type">
+          <option value="">Todos los tipos</option>
+          {% for item in property_types %}
+          <option value="{{ item }}" {% if selected_property_type == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Operación
+        <select name="operation">
+          <option value="">Venta o alquiler</option>
+          {% for item in operations %}
+          <option value="{{ item }}" {% if selected_operation == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Precio mínimo
+        <input name="minimum_price" type="number" min="0" step="0.01" value="{{ minimum_price }}" placeholder="Desde">
+      </label>
+      <label>Precio máximo
+        <input name="maximum_price" type="number" min="0" step="0.01" value="{{ maximum_price }}" placeholder="Hasta">
+      </label>
+      <label>Dormitorios
+        <input name="bedrooms" type="number" min="0" max="99" step="1" value="{{ selected_bedrooms }}" placeholder="Cualquiera">
+      </label>
+      <button class="button" type="submit">Buscar inmuebles</button>
+    </form>
+  </div>
 </section>
 {% endblock %}

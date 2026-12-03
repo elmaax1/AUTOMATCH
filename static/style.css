@@ -298,7 +298,10 @@ nav{gap:10px;font-size:12px}
 .property-hero p:not(.eyebrow){max-width:560px;color:#e0e9f8}
 .property-hero .eyebrow{color:#c5d8ff}
 .property-catalog .section-heading{margin-top:0}
-.property-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:20px 0 26px;padding:20px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.property-search-bottom{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}
+.property-search-bottom .section-heading{margin:0 0 16px}
+.property-search-bottom .section-heading p{margin:0}
+.property-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0;padding:20px;background:#fff;border:1px solid var(--line);border-radius:16px}
 .property-filters label{display:grid;gap:6px;font-size:13px;font-weight:700}
 .property-filters .button{align-self:end}
 .property-grid{grid-template-columns:repeat(3,minmax(0,1fr))}

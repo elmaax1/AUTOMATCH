@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% set values = property or {} %}
+{% set editing = property is not none %}
+{% block title %}{{ "Editar inmueble" if editing else "Publicar inmueble" }} | AUTOMATCHCBA{% endblock %}
+{% block content %}
+<div class="form-page property-form-page">
+  <a class="back" href="{{ url_for('property_detail', property_id=property.id) if editing else url_for('property_catalog') }}">← {{ "Volver al inmueble" if editing else "Volver a inmuebles" }}</a>
+  <p class="eyebrow">AUTOMATCHCBA · INMUEBLES</p>
+  <h1>{{ "Editar inmueble" if editing else "Publicar inmueble" }}</h1>
+  <p class="muted">Completá la información para que otras personas encuentren la propiedad.</p>
+
+  <form method="post" enctype="multipart/form-data" class="form-card property-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <h2>Datos generales</h2>
+    <div class="form-grid">
+      <label>Tipo de propiedad *
+        <select name="property_type" required>
+          <option value="">Elegir</option>
+          {% for item in property_types %}
+          <option value="{{ item }}" {% if values.get("property_type") == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Operación *
+        <select name="operation" required>
+          <option value="">Elegir</option>
+          {% for item in operations %}
+          <option value="{{ item }}" {% if values.get("operation") == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="full">Título de la publicación *
+        <input name="title" required maxlength="180" value="{{ values.get('title', '') }}" placeholder="Ej. Casa luminosa con patio">
+      </label>
+      <label>Precio *
+        <input name="price" type="number" min="0.01" max="999999999999.99" step="0.01" required value="{{ values.get('price', '') }}">
+      </label>
+      <label>Moneda *
+        <select name="currency" required>
+          <option value="ARS" {% if values.get("currency", "ARS") == "ARS" %}selected{% endif %}>Pesos argentinos (ARS)</option>
+          <option value="USD" {% if values.get("currency") == "USD" %}selected{% endif %}>Dólares estadounidenses (USD)</option>
+        </select>
+      </label>
+    </div>
+
+    <h2>Ubicación</h2>
+    <div class="form-grid">
+      <label>Provincia *
+        <select name="province" required>
+          <option value="">Elegir</option>
+          {% for item in provinces %}
+          <option value="{{ item }}" {% if values.get("province") == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Localidad *
+        <input name="locality" required maxlength="120" value="{{ values.get('locality', '') }}" placeholder="Ej. Anisacate">
+      </label>
+      <label>Barrio
+        <input name="neighborhood" maxlength="120" value="{{ values.get('neighborhood', '') }}">
+      </label>
+      <label class="full">Dirección o referencia de ubicación
+        <input name="address_reference" maxlength="300" value="{{ values.get('address_reference', '') }}" placeholder="Calle, altura o referencia cercana">
+      </label>
+    </div>
+
+    <h2>Características</h2>
+    <div class="form-grid">
+      <label>Superficie del terreno (m²)
+        <input name="land_surface" type="number" min="0.01" max="999999999.99" step="0.01" value="{{ values.get('land_surface', '') }}">
+      </label>
+      <label>Superficie cubierta (m²)
+        <input name="covered_surface" type="number" min="0.01" max="999999999.99" step="0.01" value="{{ values.get('covered_surface', '') }}">
+      </label>
+      <label class="full">Medidas del terreno
+        <input name="land_dimensions" maxlength="120" value="{{ values.get('land_dimensions', '') }}" placeholder="Ej. 10 x 30 metros">
+      </label>
+      <label>Dormitorios
+        <input name="bedrooms" type="number" min="0" max="99" step="1" value="{{ values.get('bedrooms', '') }}">
+      </label>
+      <label>Baños
+        <input name="bathrooms" type="number" min="0" max="99" step="1" value="{{ values.get('bathrooms', '') }}">
+      </label>
+      <label>Ambientes
+        <input name="rooms" type="number" min="0" max="99" step="1" value="{{ values.get('rooms', '') }}">
+      </label>
+      <label>Estado de la propiedad
+        <select name="property_state">
+          <option value="">Sin especificar</option>
+          {% for item in property_states %}
+          <option value="{{ item }}" {% if values.get("property_state") == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="check full"><input type="checkbox" name="garage" {% if values.get("garage") %}checked{% endif %}> Tiene cochera</label>
+    </div>
+
+    <h2>Servicios</h2>
+    <div class="property-option-grid">
+      {% for item in services %}
+      <label class="check"><input type="checkbox" name="services" value="{{ item }}" {% if item in (values.get("services") or []) %}checked{% endif %}> {{ item }}</label>
+      {% endfor %}
+    </div>
+    <label class="property-field-label">Otros servicios o aclaraciones
+      <textarea name="service_details" rows="3" maxlength="3000">{{ values.get('service_details', '') }}</textarea>
+    </label>
+
+    <h2>Documentación</h2>
+    <div class="property-option-grid">
+      {% for item in documents %}
+      <label class="check"><input type="checkbox" name="documents" value="{{ item }}" {% if item in (values.get("documents") or []) %}checked{% endif %}> {{ item }}</label>
+      {% endfor %}
+    </div>
+    <label class="property-field-label">Detalles de documentación
+      <textarea name="document_details" rows="3" maxlength="3000">{{ values.get('document_details', '') }}</textarea>
+    </label>
+
+    <h2>Descripción</h2>
+    <label class="property-field-label">Descripción detallada *
+      <textarea name="description" rows="7" minlength="20" maxlength="20000" required>{{ values.get('description', '') }}</textarea>
+    </label>
+
+    <h2>Fotografías</h2>
+    <p class="muted">Podés cargar hasta 12 fotografías JPG, PNG o WEBP, con un máximo total de 32 MB por envío. Elegí cuál se mostrará como principal.</p>
+    {% if editing %}
+      {% if photos %}
+      <div class="property-photo-manager">
+        {% for photo in photos %}
+        <div class="property-photo-item">
+          <img src="{{ url_for('uploaded_file', filename=photo.filename) }}" alt="Fotografía actual {{ loop.index }}">
+          <label class="check">
+            <input type="radio" name="cover_choice" value="existing:{{ photo.id }}" {% if photo.is_cover %}checked{% endif %}>
+            Fotografía principal
+          </label>
+          <label class="check">
+            <input type="checkbox" name="remove_photo_ids" value="{{ photo.id }}">
+            Quitar fotografía
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">Todavía no hay fotografías cargadas.</p>
+      {% endif %}
+    {% endif %}
+    <label class="property-upload">
+      <span>Seleccionar fotografías</span>
+      <input id="property-photos" name="photos" type="file" accept=".jpg,.jpeg,.png,.webp" multiple>
+    </label>
+    <p id="property-photo-warning" class="notice error" hidden></p>
+    <div id="property-photo-preview" class="property-photo-manager" hidden></div>
+    <p id="property-photo-count" class="tiny" aria-live="polite"></p>
+
+    <h2>Datos de contacto</h2>
+    <div class="form-grid">
+      <label>Nombre del vendedor
+        <input name="contact_name" maxlength="120" value="{{ values.get('contact_name') or '' }}">
+      </label>
+      <label>Teléfono
+        <input name="contact_phone" type="tel" maxlength="40" value="{{ values.get('contact_phone') or '' }}" placeholder="Ej. +54 9 351 123 4567">
+      </label>
+      <label class="full">Correo electrónico
+        <input name="contact_email" type="email" maxlength="180" value="{{ values.get('contact_email') or '' }}">
+      </label>
+    </div>
+
+    <button class="button" type="submit">{{ "Guardar cambios" if editing else "Publicar inmueble" }}</button>
+    {% if editing %}
+    <a class="button button-secondary" href="{{ url_for('property_detail', property_id=property.id) }}">Cancelar</a>
+    {% endif %}
+  </form>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const input = document.getElementById("property-photos");
+  const preview = document.getElementById("property-photo-preview");
+  const count = document.getElementById("property-photo-count");
+  const warning = document.getElementById("property-photo-warning");
+  const editing = {{ "true" if editing else "false" }};
+  let objectUrls = [];
+
+  function renderPreviews() {
+    objectUrls.forEach(url => URL.revokeObjectURL(url));
+    objectUrls = [];
+    preview.replaceChildren();
+    const files = Array.from(input.files || []);
+    preview.hidden = files.length === 0;
+    count.textContent = files.length
+      ? `${files.length} fotografía(s) nueva(s) seleccionada(s).`
+      : "";
+    warning.hidden = files.length <= 12;
+    warning.textContent = files.length > 12
+      ? "El máximo permitido es de 12 fotografías."
+      : "";
+
+    files.forEach((file, index) => {
+      const card = document.createElement("div");
+      card.className = "property-photo-item";
+      const image = document.createElement("img");
+      image.src = URL.createObjectURL(file);
+      image.alt = "Vista previa de " + file.name;
+      objectUrls.push(image.src);
+      const name = document.createElement("p");
+      name.className = "tiny";
+      name.textContent = file.name;
+      const label = document.createElement("label");
+      label.className = "check";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = editing ? "cover_choice" : "cover_photo_index";
+      radio.value = editing ? `new:${index}` : String(index);
+      radio.checked = !document.querySelector(
+        `input[name="${radio.name}"]:checked`
+      );
+      label.append(radio, document.createTextNode(" Usar como fotografía principal"));
+      card.append(image, name, label);
+      preview.appendChild(card);
+    });
+  }
+
+  input.addEventListener("change", renderPreviews);
+});
+</script>
+{% endblock %}

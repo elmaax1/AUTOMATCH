@@ -60,3 +60,20 @@ CONFIGURACIÓN ACTUAL PARA RENDER
   AUTOMATCH_ENV=test, credenciales sandbox y base de datos/almacenamiento
   aislados. El servicio de producción solo procesa notificaciones live_mode=true.
 - No guardes valores secretos en este archivo ni en el repositorio.
+
+SECCIÓN INMUEBLES
+- Catálogo público: /inmuebles.
+- Detalle de una propiedad: /inmueble/<id>.
+- Publicación: /publicar-inmueble; requiere una cuenta de AUTOMATCHCBA.
+- Los inmuebles y sus fotografías se guardan en las tablas independientes
+  properties y property_photos de PostgreSQL.
+- Antes de habilitar la sección, ejecutá una vez
+  migrations/20261203_create_properties.sql en Supabase PostgreSQL. La migración
+  crea solamente las tablas e índices de inmuebles e inserta la publicación
+  inicial de manera idempotente. La aplicación no ejecuta DDL al visitar rutas.
+- Las fotografías usan el bucket configurado en Supabase Storage y nombres
+  separados con el prefijo inmueble_. Se aceptan JPG, PNG y WEBP, hasta 32 MB
+  totales por envío. El límite de vehículos permanece en 8 MB.
+- El catálogo incluye una publicación inicial de Anisacate, Córdoba, con una
+  ilustración identificada como tal hasta que se carguen fotos reales. La
+  creación del registro inicial es idempotente y no incluye datos de contacto.

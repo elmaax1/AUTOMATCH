@@ -5,10 +5,12 @@
 <div class="form-page auth-page">
   <p class="eyebrow">SUMATE A AUTOMATCH</p>
   <h1>Crear cuenta</h1>
-  {% if publication_registration %}
+  {% if property_publication_registration %}
+    <p class="notice info">¡Creá tu cuenta para publicar un inmueble en AUTOMATCHCBA!</p>
+  {% elif publication_registration %}
     <p class="notice info">¡Creá tu cuenta para publicar! Para publicar un vehículo en AUTOMATCHCBA, primero necesitás registrarte.</p>
   {% endif %}
-  <p class="muted">Registrate para publicar vehículos en AUTOMATCHCBA.</p>
+  <p class="muted">Registrate para publicar en AUTOMATCHCBA.</p>
 
   <form method="post" class="form-card">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

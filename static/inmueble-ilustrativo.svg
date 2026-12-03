@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title description">
+  <title id="title">Ilustración de una vivienda</title>
+  <desc id="description">Imagen ilustrativa; no representa una fotografía real de la propiedad.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#dce8f8"/>
+      <stop offset="1" stop-color="#f2f6fb"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="600" fill="url(#sky)"/>
+  <circle cx="760" cy="135" r="52" fill="#ffffff" opacity=".8"/>
+  <path d="M0 430 245 340l180 76 235-103 300 92v195H0Z" fill="#d2e3d2"/>
+  <path d="M0 493 284 398l200 84 232-94 244 75v137H0Z" fill="#b9d1bd"/>
+  <path d="m295 312 185-145 184 145v190H295Z" fill="#fff"/>
+  <path d="m257 326 223-175 222 175-23 27-199-157-199 157Z" fill="#2457d6"/>
+  <path d="M415 382h72v120h-72Z" fill="#b9d1ff"/>
+  <path d="M333 355h62v62h-62Zm160 0h62v62h-62Z" fill="#dce8f8" stroke="#2457d6" stroke-width="8"/>
+  <path d="M454 502v-64h-6v64" fill="none" stroke="#2457d6" stroke-width="6"/>
+  <rect x="250" y="520" width="460" height="48" rx="24" fill="#fff" opacity=".94"/>
+  <text x="480" y="540" fill="#173b70" font-family="Arial, sans-serif" font-size="17" font-weight="700" text-anchor="middle">IMAGEN ILUSTRATIVA</text>
+  <text x="480" y="559" fill="#526477" font-family="Arial, sans-serif" font-size="13" text-anchor="middle">No es una fotografía real de la propiedad</text>
+</svg>

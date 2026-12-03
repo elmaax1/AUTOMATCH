@@ -79,7 +79,9 @@ app.config.update(
     ),
 )
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
-app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
+MAX_CONTENT_LENGTH = 8 * 1024 * 1024
+MAX_PROPERTY_CONTENT_LENGTH = 32 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 app.config["UPLOAD_FOLDER"] = str(UPLOAD_DIR)
 
 # La clave se conserva entre reinicios. No compartas el archivo .automatch_secret.
@@ -88,6 +90,15 @@ app.secret_key = get_app_secret_key(
     os.environ.get("AUTOMATCH_SECRET_KEY"),
     AUTOMATCH_ENV
 )
+
+
+@app.before_request
+def set_property_upload_limit():
+    if (
+        request.method == "POST"
+        and request.endpoint in {"property_publish", "property_edit"}
+    ):
+        request.max_content_length = MAX_PROPERTY_CONTENT_LENGTH
 
 
 @app.template_filter("precio_es")
@@ -123,6 +134,40 @@ PROVINCES = [
     "Tierra del Fuego, Antartida e Islas del Atlantico Sur",
     "Tucuman",
 ]
+
+PROPERTY_TYPES = (
+    "Casa",
+    "Departamento",
+    "Terreno",
+    "Cabaña",
+    "Quinta",
+    "Campo",
+    "Local comercial",
+    "Otro",
+)
+PROPERTY_OPERATIONS = ("Venta", "Alquiler")
+PROPERTY_PROVINCES = [
+    "Córdoba" if province == "Cordoba" else province
+    for province in PROVINCES
+]
+PROPERTY_SERVICES = ("Agua", "Electricidad", "Gas", "Cloacas")
+PROPERTY_DOCUMENTS = (
+    "Escritura",
+    "Boleto de compraventa",
+    "Derechos posesorios",
+    "Planos",
+    "Otra documentación",
+)
+MAX_PROPERTY_PHOTOS = 12
+PROPERTY_STATES = (
+    "A estrenar",
+    "Muy buen estado",
+    "Buen estado",
+    "A refaccionar",
+    "Obra gris",
+    "En construcción",
+    "Otro",
+)
 
 
 
@@ -191,6 +236,203 @@ def get_db():
     if not url:
         raise RuntimeError("No se encontrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³ DATABASE_URL en la configuraciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.")
     return psycopg.connect(url, row_factory=dict_row)
+
+
+def normalize_property_phone(value):
+    value = (value or "").strip()
+    if not value or not re.fullmatch(r"\+?[\d\s().-]{8,40}", value):
+        return None
+    digits = re.sub(r"\D", "", value)
+    return digits if 8 <= len(digits) <= 15 and digits[0] != "0" else None
+
+
+def normalize_property_whatsapp(value):
+    digits = normalize_property_phone(value)
+    if not digits:
+        return None
+    value = value.strip()
+    has_country_code = value.startswith("+") or digits.startswith("54")
+    return digits if has_country_code else None
+
+
+def parse_property_form(form):
+    property_type = form.get("property_type", "").strip()
+    operation = form.get("operation", "").strip()
+    currency = form.get("currency", "").strip()
+    province = form.get("province", "").strip()
+    title = form.get("title", "").strip()
+    locality = form.get("locality", "").strip()
+    description = form.get("description", "").strip()
+
+    if property_type not in PROPERTY_TYPES:
+        raise ValueError("Seleccioná un tipo de propiedad válido.")
+    if operation not in PROPERTY_OPERATIONS:
+        raise ValueError("Seleccioná una operación válida.")
+    if currency not in {"ARS", "USD"}:
+        raise ValueError("Seleccioná una moneda válida.")
+    if province not in PROPERTY_PROVINCES:
+        raise ValueError("Seleccioná una provincia válida.")
+    if not title or len(title) > 180:
+        raise ValueError("El título es obligatorio y no puede superar 180 caracteres.")
+    if not locality or len(locality) > 120:
+        raise ValueError("La localidad es obligatoria y no puede superar 120 caracteres.")
+    if len(description) < 20 or len(description) > 20000:
+        raise ValueError("La descripción debe tener entre 20 y 20.000 caracteres.")
+
+    try:
+        price = Decimal(form.get("price", "").strip().replace(",", "."))
+        if (
+            not price.is_finite()
+            or price <= 0
+            or price > Decimal("999999999999.99")
+        ):
+            raise InvalidOperation
+    except (InvalidOperation, ValueError):
+        raise ValueError("Ingresá un precio válido mayor que cero.")
+
+    def optional_surface(field, label):
+        value = form.get(field, "").strip()
+        if not value:
+            return None
+        try:
+            surface = Decimal(value.replace(",", "."))
+            if (
+                not surface.is_finite()
+                or surface <= 0
+                or surface > Decimal("999999999.99")
+            ):
+                raise InvalidOperation
+            return surface
+        except (InvalidOperation, ValueError):
+            raise ValueError(f"La {label} debe ser un número mayor que cero.")
+
+    def optional_count(field, label):
+        value = form.get(field, "").strip()
+        if not value:
+            return None
+        try:
+            count = int(value)
+        except ValueError:
+            raise ValueError(f"La cantidad de {label} debe ser un número entero.")
+        if not 0 <= count <= 99:
+            raise ValueError(f"La cantidad de {label} debe estar entre 0 y 99.")
+        return count
+
+    services = form.getlist("services")
+    if any(service not in PROPERTY_SERVICES for service in services):
+        raise ValueError("Seleccioná servicios válidos.")
+    documents = form.getlist("documents")
+    if any(document not in PROPERTY_DOCUMENTS for document in documents):
+        raise ValueError("Seleccioná documentación válida.")
+    property_state = form.get("property_state", "").strip()
+    if property_state and property_state not in PROPERTY_STATES:
+        raise ValueError("Seleccioná un estado de propiedad válido.")
+
+    address_reference = form.get("address_reference", "").strip()
+    neighborhood = form.get("neighborhood", "").strip()
+    land_dimensions = form.get("land_dimensions", "").strip()
+    service_details = form.get("service_details", "").strip()
+    document_details = form.get("document_details", "").strip()
+    contact_name = form.get("contact_name", "").strip()
+    contact_phone = form.get("contact_phone", "").strip()
+    contact_email = form.get("contact_email", "").strip().lower()
+
+    for value, maximum, label in (
+        (address_reference, 300, "La referencia de ubicación"),
+        (neighborhood, 120, "El barrio"),
+        (land_dimensions, 120, "Las medidas del terreno"),
+        (service_details, 3000, "Los detalles de servicios"),
+        (document_details, 3000, "Los detalles de documentación"),
+        (contact_name, 120, "El nombre de contacto"),
+        (contact_phone, 40, "El teléfono"),
+        (contact_email, 180, "El correo electrónico"),
+    ):
+        if len(value) > maximum:
+            raise ValueError(f"{label} supera el máximo de {maximum} caracteres.")
+    if contact_phone and not normalize_property_phone(contact_phone):
+        raise ValueError("El teléfono debe tener entre 8 y 15 dígitos.")
+    if contact_email and not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+", contact_email
+    ):
+        raise ValueError("Ingresá un correo electrónico válido.")
+
+    return {
+        "property_type": property_type,
+        "operation": operation,
+        "title": title,
+        "price": price,
+        "currency": currency,
+        "province": province,
+        "locality": locality,
+        "neighborhood": neighborhood or None,
+        "address_reference": address_reference or None,
+        "land_surface": optional_surface("land_surface", "superficie del terreno"),
+        "covered_surface": optional_surface("covered_surface", "superficie cubierta"),
+        "land_dimensions": land_dimensions or None,
+        "bedrooms": optional_count("bedrooms", "dormitorios"),
+        "bathrooms": optional_count("bathrooms", "baños"),
+        "rooms": optional_count("rooms", "ambientes"),
+        "garage": form.get("garage") == "on",
+        "property_state": property_state or None,
+        "services": list(dict.fromkeys(services)),
+        "service_details": service_details or None,
+        "documents": list(dict.fromkeys(documents)),
+        "document_details": document_details or None,
+        "description": description,
+        "contact_name": contact_name or None,
+        "contact_phone": contact_phone or None,
+        "contact_email": contact_email or None,
+    }
+
+
+def collect_property_photos(files):
+    photos = []
+    for photo in files:
+        if not photo or not photo.filename:
+            continue
+        original_name = photo.filename.replace("\\", "/").split("/")[-1]
+        mime_type = validar_fotografia(photo, original_name)
+        if not mime_type:
+            raise ValueError(
+                "Una fotografía no es válida. Usá imágenes JPG, PNG o WEBP auténticas."
+            )
+        photos.append((photo, original_name, mime_type))
+        if len(photos) > MAX_PROPERTY_PHOTOS:
+            raise ValueError(
+                f"Podés cargar hasta {MAX_PROPERTY_PHOTOS} fotografías por inmueble."
+            )
+    return photos
+
+
+def property_insert_values(values, user_id):
+    return (
+        user_id,
+        values["property_type"],
+        values["operation"],
+        values["title"],
+        values["price"],
+        values["currency"],
+        values["province"],
+        values["locality"],
+        values["neighborhood"],
+        values["address_reference"],
+        values["land_surface"],
+        values["covered_surface"],
+        values["land_dimensions"],
+        values["bedrooms"],
+        values["bathrooms"],
+        values["rooms"],
+        values["garage"],
+        values["property_state"],
+        values["services"],
+        values["service_details"],
+        values["documents"],
+        values["document_details"],
+        values["description"],
+        values["contact_name"],
+        values["contact_phone"],
+        values["contact_email"],
+    )
 
 
 def ensure_vehicles_plate_column(db):
@@ -931,6 +1173,9 @@ def register():
     if not is_safe_local_redirect(next_url):
         next_url = ""
     publication_registration = next_url == url_for("publish")
+    property_publication_registration = (
+        next_url == url_for("property_publish")
+    )
 
     if session.get("user_id"):
         return redirect(next_url or url_for("index"))
@@ -966,6 +1211,7 @@ def register():
         csrf_token=get_form_csrf_token(),
         next_url=next_url,
         publication_registration=publication_registration,
+        property_publication_registration=property_publication_registration,
     )
 
 
@@ -1203,6 +1449,585 @@ def publish():
         provinces=PROVINCES,
         is_admin=is_admin
     )
+
+
+@app.route("/inmuebles")
+def property_catalog():
+    property_type = request.args.get("property_type", "").strip()
+    operation = request.args.get("operation", "").strip()
+    province = request.args.get("province", "").strip()
+    locality = request.args.get("locality", "").strip()
+    minimum_price = request.args.get("minimum_price", "").strip()
+    maximum_price = request.args.get("maximum_price", "").strip()
+    bedrooms = request.args.get("bedrooms", "").strip()
+
+    if property_type and property_type not in PROPERTY_TYPES:
+        flash("El tipo de propiedad seleccionado no es válido.", "error")
+        property_type = ""
+    if operation and operation not in PROPERTY_OPERATIONS:
+        flash("La operación seleccionada no es válida.", "error")
+        operation = ""
+    if province and province not in PROPERTY_PROVINCES:
+        flash("La provincia seleccionada no es válida.", "error")
+        province = ""
+    if len(locality) > 120:
+        flash("La localidad no puede superar 120 caracteres.", "error")
+        locality = ""
+
+    def filter_price(value, label):
+        if not value:
+            return None
+        try:
+            parsed = Decimal(value.replace(",", "."))
+        except InvalidOperation:
+            flash(f"El precio {label} no es válido.", "error")
+            return None
+        if (
+            not parsed.is_finite()
+            or parsed < 0
+            or parsed > Decimal("999999999999.99")
+        ):
+            flash(f"El precio {label} no es válido.", "error")
+            return None
+        return parsed
+
+    minimum_value = filter_price(minimum_price, "mínimo")
+    maximum_value = filter_price(maximum_price, "máximo")
+    if (
+        minimum_value is not None
+        and maximum_value is not None
+        and minimum_value > maximum_value
+    ):
+        flash("El precio mínimo no puede superar al máximo.", "error")
+        minimum_value = None
+        maximum_value = None
+    try:
+        bedroom_count = int(bedrooms) if bedrooms else None
+        if bedroom_count is not None and not 0 <= bedroom_count <= 99:
+            raise ValueError
+    except ValueError:
+        flash("La cantidad de dormitorios no es válida.", "error")
+        bedroom_count = None
+
+    sql = """
+        SELECT p.*,
+            (SELECT photo.filename FROM property_photos photo
+             WHERE photo.property_id = p.id
+             ORDER BY photo.is_cover DESC, photo.id
+             LIMIT 1) AS photo
+        FROM properties p
+        WHERE p.status = 'published'
+    """
+    params = []
+    if property_type:
+        sql += " AND p.property_type = %s"
+        params.append(property_type)
+    if operation:
+        sql += " AND p.operation = %s"
+        params.append(operation)
+    if province:
+        sql += " AND p.province = %s"
+        params.append(province)
+    if locality:
+        sql += " AND p.locality ILIKE %s"
+        params.append(f"%{locality}%")
+    if minimum_value is not None:
+        sql += " AND p.price >= %s"
+        params.append(minimum_value)
+    if maximum_value is not None:
+        sql += " AND p.price <= %s"
+        params.append(maximum_value)
+    if bedroom_count is not None:
+        sql += " AND p.bedrooms = %s"
+        params.append(bedroom_count)
+    sql += " ORDER BY p.is_seed_listing DESC, p.created_at DESC"
+
+    with get_db() as db:
+        properties = db.execute(sql, params).fetchall()
+
+    return render_template(
+        "properties.html",
+        properties=properties,
+        property_types=PROPERTY_TYPES,
+        operations=PROPERTY_OPERATIONS,
+        provinces=PROPERTY_PROVINCES,
+        selected_property_type=property_type,
+        selected_operation=operation,
+        selected_province=province,
+        selected_locality=locality,
+        minimum_price=minimum_price,
+        maximum_price=maximum_price,
+        selected_bedrooms=bedrooms,
+    )
+
+
+@app.route("/inmueble/<int:property_id>")
+def property_detail(property_id):
+    with get_db() as db:
+        property_row = db.execute(
+            """SELECT * FROM properties
+               WHERE id = %s AND status = 'published'""",
+            (property_id,),
+        ).fetchone()
+        if property_row is None:
+            abort(404)
+        photos = db.execute("""
+            SELECT id, filename, is_cover
+            FROM property_photos
+            WHERE property_id = %s
+            ORDER BY is_cover DESC, id
+        """, (property_id,)).fetchall()
+
+    user = current_user() if session.get("user_id") else None
+    can_manage = bool(
+        user and (
+            user["role"] == "admin"
+            or property_row["user_id"] == user["id"]
+        )
+    )
+    return render_template(
+        "property_detail.html",
+        property=property_row,
+        photos=photos,
+        can_manage=can_manage,
+        whatsapp_phone=normalize_property_whatsapp(
+            property_row.get("contact_phone")
+        ),
+    )
+
+
+@app.route("/publicar-inmueble", methods=["GET", "POST"])
+def property_publish():
+    if not session.get("user_id"):
+        return redirect(url_for(
+            "register",
+            next=url_for("property_publish"),
+        ))
+
+    user = current_user()
+    if not user:
+        abort(403)
+
+    if request.method == "POST":
+        verify_form_csrf()
+        try:
+            values = parse_property_form(request.form)
+            photos = collect_property_photos(request.files.getlist("photos"))
+            cover_value = request.form.get("cover_photo_index", "").strip()
+            cover_index = None
+            if photos:
+                try:
+                    cover_index = int(cover_value)
+                except ValueError:
+                    raise ValueError("Seleccioná una fotografía principal.")
+                if not 0 <= cover_index < len(photos):
+                    raise ValueError(
+                        "La fotografía principal seleccionada no es válida."
+                    )
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("property_publish"))
+
+        uploaded_files = []
+        try:
+            with get_db() as db:
+                cursor = db.execute("""
+                    INSERT INTO properties (
+                        user_id, property_type, operation, title, price,
+                        currency, province, locality, neighborhood,
+                        address_reference, land_surface, covered_surface,
+                        land_dimensions, bedrooms, bathrooms, rooms, garage,
+                        property_state, services, service_details, documents,
+                        document_details, description, contact_name,
+                        contact_phone, contact_email, status
+                    )
+                    VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        'published'
+                    )
+                    RETURNING id
+                """, property_insert_values(values, user["id"]))
+                property_id = cursor.fetchone()["id"]
+
+                for index, (photo, original_name, mime_type) in enumerate(photos):
+                    extension = original_name.rsplit(".", 1)[1].lower()
+                    filename = secure_filename(
+                        f"inmueble_{uuid4().hex}.{extension}"
+                    )
+                    uploaded_files.append(filename)
+                    upload_photo_to_storage(photo, filename, mime_type)
+                    db.execute("""
+                        INSERT INTO property_photos
+                            (property_id, filename, is_cover)
+                        VALUES (%s, %s, %s)
+                    """, (property_id, filename, index == cover_index))
+        except Exception:
+            app.logger.exception("Error al publicar un inmueble.")
+            for filename in uploaded_files:
+                try:
+                    delete_photo_from_storage(filename)
+                except Exception:
+                    app.logger.exception(
+                        "No se pudo limpiar la fotografía nueva %s.",
+                        filename,
+                    )
+            flash(
+                "No se pudo completar la publicación. Intentá nuevamente.",
+                "error",
+            )
+            return redirect(url_for("property_publish"))
+
+        flash("El inmueble se publicó correctamente.", "success")
+        return redirect(url_for("property_detail", property_id=property_id))
+
+    return render_template(
+        "property_form.html",
+        property=None,
+        photos=[],
+        csrf_token=get_form_csrf_token(),
+        property_types=PROPERTY_TYPES,
+        operations=PROPERTY_OPERATIONS,
+        provinces=PROPERTY_PROVINCES,
+        property_states=PROPERTY_STATES,
+        services=PROPERTY_SERVICES,
+        documents=PROPERTY_DOCUMENTS,
+    )
+
+
+@app.route("/inmueble/<int:property_id>/editar", methods=["GET", "POST"])
+@login_required
+def property_edit(property_id):
+    user = current_user()
+    if not user:
+        abort(403)
+
+    with get_db() as db:
+        property_row = db.execute(
+            "SELECT * FROM properties WHERE id = %s",
+            (property_id,),
+        ).fetchone()
+    if property_row is None:
+        abort(404)
+    if user["role"] != "admin" and property_row["user_id"] != user["id"]:
+        abort(403)
+
+    if request.method == "POST":
+        verify_form_csrf()
+        try:
+            values = parse_property_form(request.form)
+            new_photos = collect_property_photos(request.files.getlist("photos"))
+            remove_ids = set()
+            for raw_id in request.form.getlist("remove_photo_ids"):
+                try:
+                    photo_id = int(raw_id)
+                except ValueError:
+                    raise ValueError(
+                        "La fotografía que querés quitar no es válida."
+                    )
+                if photo_id <= 0:
+                    raise ValueError(
+                        "La fotografía que querés quitar no es válida."
+                    )
+                remove_ids.add(photo_id)
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("property_edit", property_id=property_id))
+
+        uploaded_files = []
+        removed_files = []
+        try:
+            with get_db() as db:
+                existing_photos = db.execute("""
+                    SELECT id, filename, is_cover
+                    FROM property_photos
+                    WHERE property_id = %s
+                    ORDER BY is_cover DESC, id
+                    FOR UPDATE
+                """, (property_id,)).fetchall()
+                existing_by_id = {
+                    photo["id"]: photo for photo in existing_photos
+                }
+                if not remove_ids.issubset(existing_by_id):
+                    flash(
+                        "Una fotografía seleccionada no pertenece a esta publicación.",
+                        "error",
+                    )
+                    return redirect(url_for(
+                        "property_edit",
+                        property_id=property_id,
+                    ))
+                remaining_photos = [
+                    photo for photo in existing_photos
+                    if photo["id"] not in remove_ids
+                ]
+                if len(remaining_photos) + len(new_photos) > MAX_PROPERTY_PHOTOS:
+                    flash(
+                        f"Podés conservar hasta {MAX_PROPERTY_PHOTOS} fotografías por inmueble.",
+                        "error",
+                    )
+                    return redirect(url_for(
+                        "property_edit",
+                        property_id=property_id,
+                    ))
+
+                cover_choice = request.form.get("cover_choice", "").strip()
+                selected_existing_id = None
+                selected_new_index = None
+                if cover_choice.startswith("existing:"):
+                    try:
+                        selected_existing_id = int(cover_choice.split(":", 1)[1])
+                    except ValueError:
+                        raise ValueError(
+                            "La fotografía principal no es válida."
+                        )
+                    if selected_existing_id not in existing_by_id:
+                        flash(
+                            "La fotografía principal seleccionada no está disponible.",
+                            "error",
+                        )
+                        return redirect(url_for(
+                            "property_edit",
+                            property_id=property_id,
+                        ))
+                    if selected_existing_id in remove_ids:
+                        selected_existing_id = None
+                        if remaining_photos:
+                            selected_existing_id = next(
+                                (
+                                    photo["id"] for photo in remaining_photos
+                                    if photo["is_cover"]
+                                ),
+                                remaining_photos[0]["id"],
+                            )
+                        elif new_photos:
+                            selected_new_index = 0
+                elif cover_choice.startswith("new:"):
+                    try:
+                        selected_new_index = int(cover_choice.split(":", 1)[1])
+                    except ValueError:
+                        raise ValueError(
+                            "La fotografía principal no es válida."
+                        )
+                    if not 0 <= selected_new_index < len(new_photos):
+                        raise ValueError(
+                            "La fotografía principal no es válida."
+                        )
+                elif cover_choice:
+                    raise ValueError("La fotografía principal no es válida.")
+                elif remaining_photos:
+                    current_cover = next(
+                        (
+                            photo for photo in remaining_photos
+                            if photo["is_cover"]
+                        ),
+                        remaining_photos[0],
+                    )
+                    selected_existing_id = current_cover["id"]
+                elif new_photos:
+                    selected_new_index = 0
+
+                db.execute("""
+                    UPDATE properties SET
+                        property_type = %s, operation = %s, title = %s,
+                        price = %s, currency = %s, province = %s,
+                        locality = %s, neighborhood = %s,
+                        address_reference = %s, land_surface = %s,
+                        covered_surface = %s, land_dimensions = %s,
+                        bedrooms = %s, bathrooms = %s, rooms = %s,
+                        garage = %s, property_state = %s, services = %s,
+                        service_details = %s, documents = %s,
+                        document_details = %s, description = %s,
+                        contact_name = %s, contact_phone = %s,
+                        contact_email = %s, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                """, property_insert_values(values, user["id"])[1:] + (property_id,))
+
+                for photo_id in remove_ids:
+                    photo = existing_by_id[photo_id]
+                    db.execute(
+                        "DELETE FROM property_photos WHERE id = %s AND property_id = %s",
+                        (photo_id, property_id),
+                    )
+                    removed_files.append(photo["filename"])
+
+                new_photo_ids = []
+                for photo, original_name, mime_type in new_photos:
+                    extension = original_name.rsplit(".", 1)[1].lower()
+                    filename = secure_filename(
+                        f"inmueble_{uuid4().hex}.{extension}"
+                    )
+                    uploaded_files.append(filename)
+                    upload_photo_to_storage(photo, filename, mime_type)
+                    photo_cursor = db.execute("""
+                        INSERT INTO property_photos
+                            (property_id, filename, is_cover)
+                        VALUES (%s, %s, FALSE)
+                        RETURNING id
+                    """, (property_id, filename))
+                    new_photo_ids.append(photo_cursor.fetchone()["id"])
+
+                db.execute("""
+                    UPDATE property_photos
+                    SET is_cover = FALSE
+                    WHERE property_id = %s
+                """, (property_id,))
+                cover_photo_id = selected_existing_id
+                if selected_new_index is not None:
+                    cover_photo_id = new_photo_ids[selected_new_index]
+                if cover_photo_id is not None:
+                    db.execute("""
+                        UPDATE property_photos
+                        SET is_cover = TRUE
+                        WHERE id = %s AND property_id = %s
+                    """, (cover_photo_id, property_id))
+
+        except ValueError as error:
+            for filename in uploaded_files:
+                try:
+                    delete_photo_from_storage(filename)
+                except Exception:
+                    app.logger.exception(
+                        "No se pudo limpiar la fotografía nueva %s.",
+                        filename,
+                    )
+            if uploaded_files:
+                app.logger.exception(
+                    "Error de almacenamiento al editar el inmueble %s.",
+                    property_id,
+                )
+                flash(
+                    "No se pudo guardar la edición. Intentá nuevamente.",
+                    "error",
+                )
+            else:
+                flash(str(error), "error")
+            return redirect(url_for("property_edit", property_id=property_id))
+        except Exception:
+            app.logger.exception("Error al editar el inmueble %s.", property_id)
+            for filename in uploaded_files:
+                try:
+                    delete_photo_from_storage(filename)
+                except Exception:
+                    app.logger.exception(
+                        "No se pudo limpiar la fotografía nueva %s.",
+                        filename,
+                    )
+            flash(
+                "No se pudo guardar la edición. Intentá nuevamente.",
+                "error",
+            )
+            return redirect(url_for("property_edit", property_id=property_id))
+
+        for filename in removed_files:
+            if (
+                not filename
+                or Path(filename).name != filename
+                or not filename.startswith("inmueble_")
+            ):
+                continue
+            try:
+                with get_db() as db:
+                    reference_count = db.execute("""
+                        SELECT
+                            (SELECT COUNT(*) FROM vehicle_photos
+                             WHERE filename = %s) +
+                            (SELECT COUNT(*) FROM property_photos
+                             WHERE filename = %s) AS count
+                    """, (filename, filename)).fetchone()["count"]
+                if reference_count == 0:
+                    delete_photo_from_storage(filename)
+            except Exception:
+                app.logger.exception(
+                    "No se pudo eliminar la fotografía %s de Supabase Storage.",
+                    filename,
+                )
+
+        flash("El inmueble se actualizó correctamente.", "success")
+        return redirect(url_for("property_detail", property_id=property_id))
+
+    with get_db() as db:
+        photos = db.execute("""
+            SELECT id, filename, is_cover
+            FROM property_photos
+            WHERE property_id = %s
+            ORDER BY is_cover DESC, id
+        """, (property_id,)).fetchall()
+    return render_template(
+        "property_form.html",
+        property=property_row,
+        photos=photos,
+        csrf_token=get_form_csrf_token(),
+        property_types=PROPERTY_TYPES,
+        operations=PROPERTY_OPERATIONS,
+        provinces=PROPERTY_PROVINCES,
+        property_states=PROPERTY_STATES,
+        services=PROPERTY_SERVICES,
+        documents=PROPERTY_DOCUMENTS,
+    )
+
+
+@app.route("/inmueble/<int:property_id>/eliminar", methods=["POST"])
+@login_required
+def property_delete(property_id):
+    verify_form_csrf()
+    user = current_user()
+    if not user:
+        abort(403)
+
+    with get_db() as db:
+        property_row = db.execute(
+            "SELECT id, user_id, is_seed_listing FROM properties WHERE id = %s",
+            (property_id,),
+        ).fetchone()
+        if property_row is None:
+            abort(404)
+        if user["role"] != "admin" and property_row["user_id"] != user["id"]:
+            abort(403)
+        photos = db.execute(
+            "SELECT filename FROM property_photos WHERE property_id = %s",
+            (property_id,),
+        ).fetchall()
+        if property_row["is_seed_listing"]:
+            db.execute("""
+                UPDATE properties
+                SET status = 'suspended', updated_at = CURRENT_TIMESTAMP
+                WHERE id = %s
+            """, (property_id,))
+            db.execute(
+                "DELETE FROM property_photos WHERE property_id = %s",
+                (property_id,),
+            )
+        else:
+            db.execute("DELETE FROM properties WHERE id = %s", (property_id,))
+
+    for photo in photos:
+        filename = photo["filename"]
+        if (
+            not filename
+            or Path(filename).name != filename
+            or not filename.startswith("inmueble_")
+        ):
+            continue
+        try:
+            with get_db() as db:
+                reference_count = db.execute("""
+                    SELECT
+                        (SELECT COUNT(*) FROM vehicle_photos
+                         WHERE filename = %s) +
+                        (SELECT COUNT(*) FROM property_photos
+                         WHERE filename = %s) AS count
+                """, (filename, filename)).fetchone()["count"]
+            if reference_count == 0:
+                delete_photo_from_storage(filename)
+        except Exception:
+            app.logger.exception(
+                "No se pudo eliminar la fotografía %s de Supabase Storage.",
+                filename,
+            )
+
+    flash("El inmueble se eliminó correctamente.", "success")
+    return redirect(url_for("property_catalog"))
 
 
 @app.route("/vehiculo/<int:vehicle_id>/editar", methods=["GET", "POST"])
@@ -2252,7 +3077,13 @@ def vehicle_delete(vehicle_id):
 
 @app.errorhandler(413)
 def too_large(_error):
-    flash("Las fotografÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­as superan el lÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­mite permitido de 8 MB por solicitud.", "error")
+    if request.endpoint in {"property_publish", "property_edit"}:
+        flash(
+            "Las fotografías superan el límite permitido de 32 MB por envío.",
+            "error",
+        )
+        return redirect(request.path)
+    flash("La solicitud supera el límite permitido de 8 MB.", "error")
     return redirect(url_for("publish"))
 
 

@@ -3,12 +3,16 @@
 {% block og_title %}Inmuebles en AUTOMATCHCBA{% endblock %}
 {% block og_description %}Explorá casas, departamentos, terrenos y otras propiedades en venta o alquiler.{% endblock %}
 {% block content %}
-<section class="property-hero">
-  <div>
+<section class="hero hero-home">
+  <div class="hero-content">
     <p class="eyebrow">AUTOMATCHCBA · INMUEBLES</p>
     <h1>Encontrá tu próximo lugar.</h1>
-    <p>Casas, departamentos, terrenos y más, en un solo catálogo.</p>
+    <p class="hero-description">Casas, departamentos, terrenos y más, en un solo catálogo.</p>
     <a class="button light" href="{{ url_for('property_publish') }}">Publicar un inmueble</a>
+  </div>
+  <div class="hero-decoration">
+    <span>AUTOMATCH</span>
+    <strong>CBA</strong>
   </div>
 </section>
 

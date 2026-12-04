@@ -1514,11 +1514,16 @@ def property_catalog():
             (SELECT photo.filename FROM property_photos photo
              WHERE photo.property_id = p.id
              ORDER BY photo.is_cover DESC, photo.id
-             LIMIT 1) AS photo
+             LIMIT 1) AS photo,
+            EXISTS (
+                SELECT 1 FROM property_favorites favorite
+                WHERE favorite.property_id = p.id
+                  AND favorite.user_id = %s
+            ) AS is_favorite
         FROM properties p
         WHERE p.status = 'published'
     """
-    params = []
+    params = [session.get("user_id")]
     if property_type:
         sql += " AND p.property_type = %s"
         params.append(property_type)
@@ -1561,6 +1566,43 @@ def property_catalog():
     )
 
 
+@app.route("/inmueble/<int:property_id>/me-gusta", methods=["POST"])
+@login_required
+def toggle_property_favorite(property_id):
+    verify_form_csrf()
+    user_id = session.get("user_id")
+
+    with get_db() as db:
+        property_row = db.execute(
+            "SELECT id FROM properties WHERE id = %s AND status = 'published'",
+            (property_id,),
+        ).fetchone()
+        if property_row is None:
+            abort(404)
+
+        existing = db.execute(
+            "SELECT 1 FROM property_favorites WHERE user_id = %s AND property_id = %s",
+            (user_id, property_id),
+        ).fetchone()
+        if existing:
+            db.execute(
+                "DELETE FROM property_favorites WHERE user_id = %s AND property_id = %s",
+                (user_id, property_id),
+            )
+            flash("Inmueble eliminado de tus favoritos.", "success")
+        else:
+            db.execute(
+                "INSERT INTO property_favorites (user_id, property_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (user_id, property_id),
+            )
+            flash("Inmueble guardado en tus favoritos.", "success")
+
+    destination = request.form.get("next", "")
+    if is_safe_local_redirect(destination):
+        return redirect(destination)
+    return redirect(url_for("property_catalog"))
+
+
 @app.route("/inmueble/<int:property_id>")
 def property_detail(property_id):
     with get_db() as db:
@@ -1577,6 +1619,12 @@ def property_detail(property_id):
             WHERE property_id = %s
             ORDER BY is_cover DESC, id
         """, (property_id,)).fetchall()
+        is_favorite = False
+        if session.get("user_id"):
+            is_favorite = db.execute(
+                "SELECT 1 FROM property_favorites WHERE user_id = %s AND property_id = %s",
+                (session["user_id"], property_id),
+            ).fetchone() is not None
 
     user = current_user() if session.get("user_id") else None
     can_manage = bool(
@@ -1589,6 +1637,7 @@ def property_detail(property_id):
         "property_detail.html",
         property=property_row,
         photos=photos,
+        is_favorite=is_favorite,
         can_manage=can_manage,
         whatsapp_phone=normalize_property_whatsapp(
             property_row.get("contact_phone")

@@ -292,6 +292,13 @@ nav{gap:10px;font-size:12px}
 .photo-viewer-close:focus-visible{outline:3px solid #6fa2ff;outline-offset:3px}
 
 /* INMUEBLES */
+.property-media{position:relative}
+.property-card .share-button{bottom:12px;right:12px}
+.property-social-actions{display:flex;align-items:center;gap:12px;margin:16px 0 24px}
+.property-social-actions .favorite-form{position:static}
+.property-social-actions .favorite-button,
+.property-social-actions .favorite-login{position:static;display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;height:40px;padding:0 14px;border:1px solid #e4e8ef;font:inherit;font-size:15px;text-decoration:none}
+.property-social-actions .property-share-button{display:inline-flex;align-items:center;gap:7px}
 .nav-cta-property{background:#e8efff;color:#214caa;border:1px solid #d5e0ff}
 .property-catalog .section-heading{margin-top:0}
 .property-search-bottom{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}

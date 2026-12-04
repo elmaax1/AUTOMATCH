@@ -90,6 +90,7 @@ class FakePropertyDatabase:
         self.property_update = None
         self.property_deleted = False
         self.property_suspended = False
+        self.property_favorites = set()
         self.photo_inserts = []
         self.next_photo_id = 20
 
@@ -110,7 +111,32 @@ class FakePropertyDatabase:
             return FakeResult({"id": 501})
 
         if normalized.startswith("SELECT p.*,"):
-            return FakeResult(rows=[self.property_row])
+            user_id = params[0] if params else None
+            row = {
+                **self.property_row,
+                "is_favorite": (user_id, self.property_row["id"])
+                in self.property_favorites,
+            }
+            return FakeResult(rows=[row])
+        if normalized.startswith("SELECT id FROM properties"):
+            if (
+                self.property_row["id"] == params[0]
+                and self.property_row["status"] == "published"
+            ):
+                return FakeResult({"id": params[0]})
+            return FakeResult()
+        if normalized.startswith("SELECT 1 FROM property_favorites"):
+            return FakeResult(
+                {"exists": True}
+                if (params[0], params[1]) in self.property_favorites
+                else None
+            )
+        if normalized.startswith("INSERT INTO property_favorites"):
+            self.property_favorites.add((params[0], params[1]))
+            return FakeResult()
+        if normalized.startswith("DELETE FROM property_favorites"):
+            self.property_favorites.discard((params[0], params[1]))
+            return FakeResult()
         if normalized.startswith("SELECT * FROM properties"):
             return FakeResult(self.property_row)
         if normalized.startswith(
@@ -203,7 +229,9 @@ class PropertyListingTests(unittest.TestCase):
         self.assertIn(b"650", response.data)
         self.assertIn(b"Fotograf", response.data)
         self.assertIn(b"inmueble-ilustrativo.svg", response.data)
-        self.assertNotIn(b"wa.me", response.data)
+        self.assertIn(b"Compartir CASA CON TERRENO", response.data)
+        self.assertIn(b"https://wa.me/?text=", response.data)
+        self.assertIn(b"Ingres\xc3\xa1 para dar Me gusta", response.data)
         self.assertNotIn(b"Escritura", response.data)
 
         self.assertFalse(any(
@@ -237,7 +265,6 @@ class PropertyListingTests(unittest.TestCase):
             self.assertIn(expected.encode(), detail.data)
         self.assertIn(b"Derechos posesorios", detail.data)
         self.assertNotIn(b"Escritura", detail.data)
-        self.assertNotIn(b"wa.me", detail.data)
         self.assertNotIn(b"351", detail.data)
 
     def test_catalog_filters_are_parameterized_and_detail_shows_valid_whatsapp(self):
@@ -257,6 +284,7 @@ class PropertyListingTests(unittest.TestCase):
         self.assertEqual(
             tuple(params),
             (
+                None,
                 "Casa",
                 "Venta",
                 "Córdoba",
@@ -274,6 +302,50 @@ class PropertyListingTests(unittest.TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertIn(b"https://wa.me/5493511234567", detail.data)
         self.assertIn(b"cesi", detail.data.lower())
+
+    def test_property_me_gusta_requires_login_and_toggles_with_csrf(self):
+        guest_response = self.client.post(
+            "/inmueble/5/me-gusta",
+            data={"csrf_token": "valid-csrf-token"},
+        )
+        self.assertEqual(guest_response.status_code, 302)
+        self.assertIn("/ingresar?next=/inmueble/5/me-gusta", guest_response.headers["Location"])
+
+        with self.client.session_transaction() as session:
+            session["user_id"] = self.user["id"]
+            session["form_csrf_token"] = "valid-csrf-token"
+
+        invalid_csrf = self.client.post(
+            "/inmueble/5/me-gusta",
+            data={"csrf_token": "incorrecto"},
+        )
+        self.assertEqual(invalid_csrf.status_code, 400)
+
+        with patch.object(automatch, "current_user", return_value=self.user):
+            added = self.client.post(
+                "/inmueble/5/me-gusta",
+                data={"csrf_token": "valid-csrf-token", "next": "/inmueble/5"},
+            )
+            self.assertEqual(added.status_code, 302)
+            self.assertEqual(added.headers["Location"], "/inmueble/5")
+            self.assertIn((self.user["id"], 5), self.database.property_favorites)
+
+            detail = self.client.get("/inmueble/5")
+            self.assertIn(b"Te gusta", detail.data)
+            self.assertIn(b'aria-pressed="true"', detail.data)
+
+            removed = self.client.post(
+                "/inmueble/5/me-gusta",
+                data={"csrf_token": "valid-csrf-token", "next": "/inmueble/5"},
+            )
+        self.assertEqual(removed.status_code, 302)
+        self.assertNotIn((self.user["id"], 5), self.database.property_favorites)
+
+    def test_property_catalog_has_whatsapp_share_link(self):
+        response = self.client.get("/inmuebles")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'aria-label="Compartir CASA CON TERRENO', response.data)
+        self.assertIn(b"https://wa.me/?text=", response.data)
 
     def test_publish_requires_login_and_registered_return_path(self):
         response = self.client.get("/publicar-inmueble")

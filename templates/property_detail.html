@@ -37,6 +37,21 @@
     <h1>{{ property.title }}</h1>
     <p class="price large">{% if property.currency == "ARS" %}${% else %}US${% endif %}{{ property.price|precio_es }}</p>
     <p class="property-location">📍 {{ property.province }} · {{ property.locality }}{% if property.neighborhood %} · {{ property.neighborhood }}{% endif %}</p>
+    {% set share_url = url_for('property_detail', property_id=property.id, _external=True, _scheme='https') %}
+    {% set share_message = property.title ~ ' - ' ~ ('$' if property.currency == 'ARS' else 'US$') ~ (property.price|precio_es) ~ ' - ' ~ property.locality ~ ', ' ~ property.province ~ ' ' ~ share_url %}
+    <div class="property-social-actions">
+      {% if usuario_actual %}
+      <form method="post" action="{{ url_for('toggle_property_favorite', property_id=property.id) }}" class="favorite-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button type="submit" class="favorite-button" aria-label="{{ 'Quitar de Me gusta' if is_favorite else 'Me gusta' }}" aria-pressed="{{ 'true' if is_favorite else 'false' }}">{{ '❤️' if is_favorite else '♡' }} <span>{{ 'Te gusta' if is_favorite else 'Me gusta' }}</span></button>
+      </form>
+      {% else %}
+      <a class="favorite-button favorite-login" href="{{ url_for('login', next=request.path) }}" aria-label="Ingresá para dar Me gusta">♡ <span>Me gusta</span></a>
+      {% endif %}
+      <a class="button property-share-button" target="_blank" rel="noopener"
+         href="https://wa.me/?text={{ share_message|urlencode }}" aria-label="Compartir inmueble por WhatsApp">↗ Compartir</a>
+    </div>
 
     <h2>Características</h2>
     <dl class="property-facts">

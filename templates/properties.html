@@ -28,6 +28,7 @@
   <div class="grid property-grid">
     {% for item in properties %}
     <article class="vehicle-card property-card">
+      <div class="property-media">
       <a class="property-cover" href="{{ url_for('property_detail', property_id=item.id) }}">
         {% if item.photo %}
         <img src="{{ url_for('uploaded_file', filename=item.photo) }}" alt="{{ item.title }}">
@@ -38,6 +39,21 @@
         </span>
         {% endif %}
       </a>
+      {% set share_url = url_for('property_detail', property_id=item.id, _external=True, _scheme='https') %}
+      {% set share_message = item.title ~ ' - ' ~ ('$' if item.currency == 'ARS' else 'US$') ~ (item.price|precio_es) ~ ' - ' ~ item.locality ~ ', ' ~ item.province ~ ' ' ~ share_url %}
+      <a class="share-button" target="_blank" rel="noopener"
+         aria-label="Compartir {{ item.title }} por WhatsApp"
+         href="https://wa.me/?text={{ share_message|urlencode }}">↗</a>
+      </div>
+      {% if usuario_actual %}
+      <form method="post" action="{{ url_for('toggle_property_favorite', property_id=item.id) }}" class="favorite-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <button type="submit" class="favorite-button" aria-label="{{ 'Quitar de Me gusta' if item.is_favorite else 'Me gusta' }}" aria-pressed="{{ 'true' if item.is_favorite else 'false' }}">{{ '❤️' if item.is_favorite else '♡' }}</button>
+      </form>
+      {% else %}
+      <a class="favorite-button favorite-login" href="{{ url_for('login', next=request.path) }}" aria-label="Ingresá para dar Me gusta">♡</a>
+      {% endif %}
       <div class="card-body">
         <p class="property-kind">{{ item.property_type }} · {{ item.operation }}</p>
         <h3>{{ item.title }}</h3>

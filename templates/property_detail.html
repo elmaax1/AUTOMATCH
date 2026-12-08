@@ -37,7 +37,7 @@
     <h1>{{ property.title }}</h1>
     <p class="price large">{% if property.currency == "ARS" %}${% else %}US${% endif %}{{ property.price|precio_es }}</p>
     <p class="property-location">📍 {{ property.province }} · {{ property.locality }}{% if property.neighborhood %} · {{ property.neighborhood }}{% endif %}</p>
-    {% set share_url = url_for('property_detail', property_id=property.id, _external=True, _scheme='https') %}
+    {% set share_url = url_for('share_property', property_id=property.id, _external=True, _scheme='https') %}
     {% set share_message = property.title ~ ' - ' ~ ('$' if property.currency == 'ARS' else 'US$') ~ (property.price|precio_es) ~ ' - ' ~ property.locality ~ ', ' ~ property.province ~ ' ' ~ share_url %}
     <div class="property-social-actions">
       {% if usuario_actual %}

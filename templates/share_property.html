@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ property.title }} | AUTOMATCHCBA{% endblock %}
+{% block og_title %}{{ property.title }} | AUTOMATCHCBA{% endblock %}
+{% block og_description %}{{ property.description|striptags|truncate(180) }}{% endblock %}
+{% block og_url %}{{ url_for("share_property", property_id=property.id, _external=True, _scheme="https") }}{% endblock %}
+{% block og_image %}{{ image_url }}{% endblock %}
+{% block twitter_title %}{{ property.title }} | AUTOMATCHCBA{% endblock %}
+{% block twitter_description %}{{ property.description|striptags|truncate(180) }}{% endblock %}
+{% block twitter_card %}summary_large_image{% endblock %}
+{% block twitter_image %}{{ image_url }}{% endblock %}
+{% block content %}
+<section class="detail-info" style="max-width:650px;margin:30px auto;text-align:center">
+  <img src="{{ image_url }}" alt="{{ property.title }}"
+       style="width:100%;max-height:380px;object-fit:cover;border-radius:15px">
+  <h1>{{ property.title }}</h1>
+  <p>{{ property.description }}</p>
+  <a class="button" href="{{ url_for('property_detail', property_id=property.id) }}">
+    Ver publicación completa
+  </a>
+</section>
+{% endblock %}

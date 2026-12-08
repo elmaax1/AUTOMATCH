@@ -1,7 +1,9 @@
 import os
+import re
 import unittest
 from io import BytesIO
 from decimal import Decimal
+from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 
 import dotenv
@@ -136,6 +138,15 @@ class FakePropertyDatabase:
             return FakeResult()
         if normalized.startswith("DELETE FROM property_favorites"):
             self.property_favorites.discard((params[0], params[1]))
+            return FakeResult()
+        if normalized.startswith(
+            "SELECT * FROM properties WHERE id = %s AND status = 'published'"
+        ):
+            if (
+                self.property_row["id"] == params[0]
+                and self.property_row["status"] == "published"
+            ):
+                return FakeResult(self.property_row)
             return FakeResult()
         if normalized.startswith("SELECT * FROM properties"):
             return FakeResult(self.property_row)
@@ -346,6 +357,105 @@ class PropertyListingTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'aria-label="Compartir CASA CON TERRENO', response.data)
         self.assertIn(b"https://wa.me/?text=", response.data)
+
+    def test_share_property_uses_cover_and_public_open_graph_urls(self):
+        self.database.photos = [
+            {"id": 31, "filename": "inmueble_primera.jpg", "is_cover": False},
+            {"id": 32, "filename": "inmueble_portada.jpg", "is_cover": True},
+        ]
+        with patch.object(
+            automatch,
+            "get_public_photo_url",
+            return_value="https://storage.example.test/inmueble_portada.jpg",
+        ):
+            response = self.client.get("/compartir/inmueble/5")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            b'<meta property="og:url" content="https://localhost/compartir/inmueble/5">',
+            response.data,
+        )
+        self.assertIn(
+            b'<meta property="og:image" content="https://storage.example.test/inmueble_portada.jpg">',
+            response.data,
+        )
+        self.assertIn(
+            b'<meta name="twitter:image" content="https://storage.example.test/inmueble_portada.jpg">',
+            response.data,
+        )
+        self.assertIn(
+            b'<meta name="twitter:card" content="summary_large_image">',
+            response.data,
+        )
+        self.assertIn(
+            (
+                '<meta property="og:title" content="{} | AUTOMATCHCBA">'
+                .format(self.database.property_row["title"])
+            ).encode(),
+            response.data,
+        )
+        self.assertIn(
+            b'<meta property="og:description" content="Vivienda de 2 dormitorios',
+            response.data,
+        )
+        self.assertIn("CASA CON TERRENO".encode(), response.data)
+        self.assertIn("Vivienda de 2 dormitorios".encode(), response.data)
+        self.assertIn(b"src=\"https://storage.example.test/inmueble_portada.jpg\"", response.data)
+
+    def test_share_property_uses_first_photo_when_none_is_cover(self):
+        self.database.photos = [
+            {"id": 31, "filename": "inmueble_primera.jpg", "is_cover": False},
+            {"id": 32, "filename": "inmueble_segunda.jpg", "is_cover": False},
+        ]
+        with patch.object(
+            automatch,
+            "get_public_photo_url",
+            return_value="https://storage.example.test/inmueble_primera.jpg",
+        ) as public_photo_url:
+            response = self.client.get("/compartir/inmueble/5")
+
+        self.assertEqual(response.status_code, 200)
+        public_photo_url.assert_called_once_with("inmueble_primera.jpg")
+        self.assertIn(
+            b'content="https://storage.example.test/inmueble_primera.jpg"',
+            response.data,
+        )
+
+    def test_share_property_uses_institutional_image_when_no_photos(self):
+        self.database.photos = []
+        response = self.client.get("/compartir/inmueble/5")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            b'<meta property="og:image" content="https://localhost/static/icono-automatchcba-preview.jpg">',
+            response.data,
+        )
+        self.assertIn(
+            b'<meta name="twitter:image" content="https://localhost/static/icono-automatchcba-preview.jpg">',
+            response.data,
+        )
+
+    def test_share_property_is_only_available_for_published_listings(self):
+        self.database.property_row["status"] = "draft"
+
+        response = self.client.get("/compartir/inmueble/5")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_property_detail_whatsapp_message_uses_share_url_and_keeps_details(self):
+        response = self.client.get("/inmueble/5")
+
+        self.assertEqual(response.status_code, 200)
+        share_link = re.search(
+            rb'href="(https://wa\.me/\?text=[^"]+)"',
+            response.data,
+        ).group(1).decode("ascii")
+        message = parse_qs(urlparse(share_link).query)["text"][0]
+        self.assertEqual(
+            message,
+            "CASA CON TERRENO – ANISACATE, CÓRDOBA - $30.000.000,00 - "
+            "Anisacate, Córdoba https://localhost/compartir/inmueble/5",
+        )
 
     def test_publish_requires_login_and_registered_return_path(self):
         response = self.client.get("/publicar-inmueble")

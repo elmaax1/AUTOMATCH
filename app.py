@@ -695,6 +695,44 @@ def share_vehicle(vehicle_id):
     )
 
 
+@app.route("/compartir/inmueble/<int:property_id>")
+def share_property(property_id):
+    with get_db() as db:
+        property_row = db.execute(
+            """SELECT * FROM properties
+               WHERE id = %s AND status = 'published'""",
+            (property_id,),
+        ).fetchone()
+        if property_row is None:
+            abort(404)
+        photos = db.execute("""
+            SELECT id, filename, is_cover
+            FROM property_photos
+            WHERE property_id = %s
+            ORDER BY id
+        """, (property_id,)).fetchall()
+
+    photo = next(
+        (item for item in photos if item["is_cover"]),
+        photos[0] if photos else None,
+    )
+    if photo:
+        image_url = get_public_photo_url(photo["filename"])
+    else:
+        image_url = url_for(
+            "static",
+            filename="icono-automatchcba-preview.jpg",
+            _external=True,
+            _scheme="https",
+        )
+
+    return render_template(
+        "share_property.html",
+        property=property_row,
+        image_url=image_url,
+    )
+
+
 
 def get_form_csrf_token():
     token = session.get("form_csrf_token")

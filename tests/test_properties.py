@@ -357,6 +357,17 @@ class PropertyListingTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'aria-label="Compartir CASA CON TERRENO', response.data)
         self.assertIn(b"https://wa.me/?text=", response.data)
+        share_link = re.search(
+            rb'href="(https://wa\.me/\?text=[^"]+)"',
+            response.data,
+        ).group(1).decode("ascii")
+        message = parse_qs(urlparse(share_link).query)["text"][0]
+        self.assertEqual(
+            message,
+            "CASA CON TERRENO – ANISACATE, CÓRDOBA - $30.000.000,00 - "
+            "Anisacate, Córdoba https://localhost/compartir/inmueble/5",
+        )
+        self.assertNotIn("https://localhost/inmueble/5", message)
 
     def test_share_property_uses_cover_and_public_open_graph_urls(self):
         self.database.photos = [

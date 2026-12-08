@@ -39,7 +39,7 @@
         </span>
         {% endif %}
       </a>
-      {% set share_url = url_for('property_detail', property_id=item.id, _external=True, _scheme='https') %}
+      {% set share_url = url_for('share_property', property_id=item.id, _external=True, _scheme='https') %}
       {% set share_message = item.title ~ ' - ' ~ ('$' if item.currency == 'ARS' else 'US$') ~ (item.price|precio_es) ~ ' - ' ~ item.locality ~ ', ' ~ item.province ~ ' ' ~ share_url %}
       <a class="share-button" target="_blank" rel="noopener"
          aria-label="Compartir {{ item.title }} por WhatsApp"
